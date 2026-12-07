@@ -1,6 +1,7 @@
 {
   "settings": {
-    "semesterStart": "2026-09-07"
+    "semesterStart": "2026-09-07",
+    "lastTimerCourse": "mechanics"
   },
   "events": {
     "added": [],
@@ -106,6 +107,16 @@
         "done": true
       }
     },
+    "removed": []
+  },
+  "sessions": {
+    "added": [],
+    "patch": {},
+    "removed": []
+  },
+  "courses": {
+    "added": [],
+    "patch": {},
     "removed": []
   }
 }
