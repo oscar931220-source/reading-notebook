@@ -744,6 +744,31 @@ function exportLocal() {
   URL.revokeObjectURL(url);
 }
 
+/* ===================== Sidebar ===================== */
+
+const isMobile = () => window.matchMedia("(max-width: 720px)").matches;
+
+function setSidebarCollapsed(collapsed) {
+  document.documentElement.classList.toggle("sidebar-collapsed", collapsed);
+  try { localStorage.setItem("sidebar-collapsed", collapsed ? "1" : "0"); } catch { /* ignore */ }
+  syncSidebarToggle();
+}
+
+function syncSidebarToggle() {
+  const btn = document.querySelector('[data-action="toggle-sidebar"]');
+  const collapsed = !isMobile() && document.documentElement.classList.contains("sidebar-collapsed");
+  const label = isMobile() ? "關閉選單" : collapsed ? "展開側邊欄" : "收起側邊欄";
+  btn.setAttribute("aria-expanded", String(!collapsed));
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+}
+
+function closeMobileSidebar() { document.documentElement.classList.remove("sidebar-open"); }
+
+window.addEventListener("resize", syncSidebarToggle);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeMobileSidebar(); });
+syncSidebarToggle();
+
 /* ===================== Events ===================== */
 
 document.addEventListener("click", e => {
@@ -754,7 +779,13 @@ document.addEventListener("click", e => {
 
   switch (action) {
     case "close-dialog": t.closest("dialog").close(); break;
-    case "open-settings": openSettings(); break;
+    case "open-settings": closeMobileSidebar(); openSettings(); break;
+    case "toggle-sidebar":
+      if (isMobile()) closeMobileSidebar();
+      else setSidebarCollapsed(!document.documentElement.classList.contains("sidebar-collapsed"));
+      break;
+    case "open-sidebar": document.documentElement.classList.add("sidebar-open"); break;
+    case "close-sidebar": closeMobileSidebar(); break;
 
     case "week-prev": ui.weekStart = addDays(ui.weekStart, -7); render(); break;
     case "week-next": ui.weekStart = addDays(ui.weekStart, 7); render(); break;
@@ -878,7 +909,7 @@ document.querySelectorAll("dialog").forEach(dlg => {
   dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
 });
 
-window.addEventListener("hashchange", () => { render(); window.scrollTo({ top: 0 }); });
+window.addEventListener("hashchange", () => { closeMobileSidebar(); render(); window.scrollTo({ top: 0 }); });
 
 // 每分鐘更新一次「現在時間」線與倒數
 setInterval(() => {

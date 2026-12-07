@@ -74,37 +74,53 @@ button { cursor: pointer; }
 .muted { color: var(--muted); }
 .mr-auto { margin-right: auto; }
 
-/* ---------- Header ---------- */
-.site-header {
+/* ---------- Sidebar ---------- */
+:root { --sidebar-w: 236px; --sidebar-w-collapsed: 64px; }
+
+.layout { display: flex; min-height: 100vh; }
+
+.sidebar {
   position: sticky;
   top: 0;
-  z-index: 20;
-  background: color-mix(in srgb, var(--paper) 90%, transparent);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--line);
+  flex: none;
+  width: var(--sidebar-w);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 10px;
+  background: var(--surface-2);
+  border-right: 1px solid var(--line);
+  overflow: hidden;
+  z-index: 40;
+  transition: width .2s ease;
 }
 
-.header-inner {
-  width: min(1240px, calc(100% - 32px));
-  margin: 0 auto;
-  height: 60px;
+.sidebar-top {
   display: flex;
   align-items: center;
-  gap: 24px;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 2px 0 6px;
+  margin-bottom: 10px;
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   text-decoration: none;
   font-family: var(--serif);
   font-weight: 900;
-  font-size: 19px;
+  font-size: 18px;
   letter-spacing: .04em;
+  white-space: nowrap;
 }
 
 .brand-mark {
+  flex: none;
   width: 32px;
   height: 32px;
   display: grid;
@@ -116,25 +132,63 @@ button { cursor: pointer; }
   box-shadow: inset -4px 0 0 rgba(0, 0, 0, .18);
 }
 
-.nav { display: flex; gap: 4px; margin-right: auto; }
+.icon-btn svg,
+.nav-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 
-.nav a {
+.sidebar .sidebar-toggle { border-color: transparent; background: transparent; }
+.sidebar .sidebar-toggle:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+
+.nav { display: flex; flex-direction: column; gap: 2px; }
+
+.nav a,
+.nav-item {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  border-radius: 999px;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
   text-decoration: none;
   color: var(--ink-2);
   font-weight: 500;
+  white-space: nowrap;
+  text-align: left;
 }
-.nav a:hover { background: var(--surface-2); color: var(--ink); }
-.nav a.active { background: var(--ink); color: var(--paper); }
-.nav-icon { font-size: 14px; opacity: .85; }
+.nav a:hover,
+.nav-item:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.nav a.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); font-weight: 700; }
+.nav a.active .nav-icon { color: var(--wine); }
+
+.sidebar-bottom { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); }
+
+/* 收起：只剩圖示 */
+html.sidebar-collapsed .sidebar { width: var(--sidebar-w-collapsed); }
+html.sidebar-collapsed .brand-name,
+html.sidebar-collapsed .nav-label { display: none; }
+html.sidebar-collapsed .sidebar-top { flex-direction: column; padding: 0; gap: 8px; }
+html.sidebar-collapsed .nav a,
+html.sidebar-collapsed .nav-item { justify-content: center; padding: 0; }
+
+.main-col { flex: 1; min-width: 0; }
+
+.mobile-bar { display: none; }
+.sidebar-backdrop { display: none; }
 
 /* ---------- Layout ---------- */
 .container {
-  width: min(1240px, calc(100% - 32px));
+  width: min(1240px, calc(100% - 48px));
   margin: 0 auto;
   padding: 28px 0 64px;
   outline: none;
@@ -627,25 +681,45 @@ select.input { width: auto; min-width: 0; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 720px) {
-  body { padding-bottom: 70px; }
-  /* backdrop-filter 會讓 fixed 的底部選單跟著 header 定位，手機版拿掉 */
-  .site-header { backdrop-filter: none; background: var(--paper); }
-  .header-inner { height: 54px; gap: 12px; justify-content: space-between; }
-  .nav {
+  /* 手機：側邊欄變成從左邊滑出的抽屜 */
+  .mobile-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 54px;
+    padding: 0 12px;
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+  }
+  .mobile-bar .icon-btn { border-color: transparent; background: transparent; }
+  .sidebar {
     position: fixed;
     left: 0;
-    right: 0;
+    top: 0;
     bottom: 0;
-    z-index: 30;
-    justify-content: space-around;
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-    background: var(--surface);
-    border-top: 1px solid var(--line);
-    margin: 0;
+    height: auto;
+    width: min(280px, 82vw) !important;
+    transform: translateX(-100%);
+    transition: transform .22s ease;
+    box-shadow: var(--shadow-lg);
   }
-  .nav a { flex-direction: column; gap: 0; padding: 4px 16px; font-size: 12px; border-radius: 10px; }
-  .nav a.active { background: var(--accent-soft); color: var(--accent); }
-  .nav-icon { font-size: 18px; }
+  html.sidebar-open .sidebar { transform: none; }
+  html.sidebar-open .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: rgba(30, 20, 10, .4);
+  }
+  /* 手機上不使用「收起」模式 */
+  html.sidebar-collapsed .brand-name,
+  html.sidebar-collapsed .nav-label { display: inline; }
+  html.sidebar-collapsed .sidebar-top { flex-direction: row; padding: 0 2px 0 6px; }
+  html.sidebar-collapsed .nav a,
+  html.sidebar-collapsed .nav-item { justify-content: flex-start; padding: 0 12px; }
   .container { width: calc(100% - 24px); padding-top: 18px; }
   .field-row, .field-row.three { grid-template-columns: 1fr 1fr; }
   .field-row.three .field:first-child { grid-column: 1 / -1; }
