@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261207b" />
+  <link rel="stylesheet" href="styles.css?v=20261207c" />
   <script>
     // 在畫面出現前套用上次的側邊欄狀態，避免閃一下
     try { if (localStorage.getItem("sidebar-collapsed") === "1") document.documentElement.classList.add("sidebar-collapsed"); } catch {}
@@ -47,6 +47,10 @@
       </nav>
 
       <div class="sidebar-bottom">
+        <a class="nav-item timer-indicator" id="timerIndicator" href="#/progress" hidden>
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2h5M12 2v3"/></svg>
+          <span class="nav-label"></span>
+        </a>
         <button class="nav-item sync-status" id="syncStatus" type="button" data-action="open-settings" data-state="off" title="只存在這台裝置">
           <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9.5z"/></svg>
           <span class="nav-label">只存在這台裝置</span>
@@ -220,6 +224,41 @@
     </form>
   </dialog>
 
+  <!-- Study session (manual) -->
+  <dialog id="sessionDialog" class="modal" aria-labelledby="sessionDialogTitle">
+    <form class="modal-body" data-form="session" novalidate>
+      <div class="modal-head">
+        <h2 id="sessionDialogTitle">補登讀書時間</h2>
+        <button class="icon-btn" type="button" data-action="close-dialog" aria-label="關閉">✕</button>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="ss-course">科目 <span class="req">*</span></label>
+          <select id="ss-course" class="input" name="course" required></select>
+        </div>
+        <div class="field">
+          <label for="ss-date">日期 <span class="req">*</span></label>
+          <input id="ss-date" class="input" name="date" type="date" required />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="ss-hours">小時</label>
+          <input id="ss-hours" class="input" name="hours" type="number" min="0" max="24" inputmode="numeric" placeholder="0" />
+        </div>
+        <div class="field">
+          <label for="ss-min">分鐘</label>
+          <input id="ss-min" class="input" name="minutes" type="number" min="0" max="59" inputmode="numeric" placeholder="0" />
+        </div>
+      </div>
+      <p class="form-error" role="alert"></p>
+      <div class="modal-foot">
+        <button class="btn" type="button" data-action="close-dialog">取消</button>
+        <button class="btn btn-primary" type="submit">儲存</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Settings -->
   <dialog id="settingsDialog" class="modal" aria-labelledby="settingsTitle">
     <form class="modal-body" data-form="settings">
@@ -284,6 +323,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261207b"></script>
+  <script src="app.js?v=20261207c"></script>
 </body>
 </html>

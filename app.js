@@ -17,7 +17,7 @@ const DOW = ["一", "二", "三", "四", "五", "六", "日"];
 const HOUR_START = 7;
 const HOUR_END = 23;
 const HOUR_PX = 52;
-const COLLECTIONS = ["events", "progress", "assignments"];
+const COLLECTIONS = ["events", "progress", "assignments", "sessions"];
 
 const data = {
   courses: [],
@@ -33,6 +33,7 @@ let local = loadLocal();
 const ui = {
   weekStart: mondayOf(new Date()),
   progressCourse: "all",
+  timerWeek: mondayOf(new Date()),
   hwFilter: "todo",
   hwCourse: "all"
 };
@@ -150,6 +151,7 @@ const coolEventItems = () => (data.cool.events || []).map(e => ({
   source: "cool"
 }));
 const allProgress = () => merged("progress", data.progress);
+const allSessions = () => merged("sessions", []);
 const allAssignments = () => merged("assignments", assignmentBase());
 
 async function loadData() {
@@ -841,6 +843,240 @@ function saveEvent(form) {
   render();
 }
 
+/* ===================== 讀書計時 ===================== */
+/*
+  計時中的狀態只存在這台裝置（study-timer）；按「結束」後才存成一筆讀書紀錄（sessions），會跨裝置同步。
+*/
+
+const TIMER_KEY = "study-timer";
+let timer = loadJSON(TIMER_KEY); // { course, startedAt, accumulated, running, firstStart }
+
+function saveTimer() {
+  if (timer) localStorage.setItem(TIMER_KEY, JSON.stringify(timer));
+  else localStorage.removeItem(TIMER_KEY);
+}
+
+function timerElapsedMs() {
+  if (!timer) return 0;
+  return timer.accumulated + (timer.running ? Date.now() - timer.startedAt : 0);
+}
+
+function fmtClock(ms) {
+  const sec = Math.floor(ms / 1000);
+  return `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec / 60) % 60)}:${pad(sec % 60)}`;
+}
+
+function fmtDur(min) {
+  min = Math.round(min);
+  if (min < 60) return `${min} 分`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m ? `${h} 小時 ${m} 分` : `${h} 小時`;
+}
+
+function fmtHoursShort(min) {
+  if (!min) return "";
+  return min < 60 ? `${Math.round(min)}m` : `${(min / 60).toFixed(min % 60 ? 1 : 0)}h`;
+}
+
+function timerStart(course) {
+  if (!course) { toast("先選擇科目"); return; }
+  const now = Date.now();
+  timer = { course, startedAt: now, accumulated: 0, running: true, firstStart: now };
+  saveTimer();
+  updateTimerUI();
+  render();
+}
+
+function timerPause() {
+  if (!timer?.running) return;
+  timer.accumulated += Date.now() - timer.startedAt;
+  timer.running = false;
+  saveTimer();
+  render();
+}
+
+function timerResume() {
+  if (!timer || timer.running) return;
+  timer.startedAt = Date.now();
+  timer.running = true;
+  saveTimer();
+  render();
+}
+
+function timerStop() {
+  if (!timer) return;
+  const minutes = Math.round(timerElapsedMs() / 60000);
+  const first = new Date(timer.firstStart);
+  const course = timer.course;
+  timer = null;
+  saveTimer();
+  updateTimerUI();
+  if (minutes < 1) { toast("不到 1 分鐘，這次不記錄"); render(); return; }
+  upsertItem("sessions", [], {
+    id: uid("s"),
+    course,
+    date: fmtDate(first),
+    start: `${pad(first.getHours())}:${pad(first.getMinutes())}`,
+    minutes
+  });
+  toast(`已記錄：${courseById(course)?.name || ""} ${fmtDur(minutes)}`);
+  render();
+}
+
+/** 每秒更新計時數字、側邊欄小計時器和分頁標題（不重畫整頁） */
+function updateTimerUI() {
+  const ms = timerElapsedMs();
+  const display = document.getElementById("timerDisplay");
+  if (display) display.textContent = fmtClock(ms);
+  const ind = document.getElementById("timerIndicator");
+  if (ind) {
+    ind.hidden = !timer;
+    if (timer) {
+      const c = courseById(timer.course);
+      ind.dataset.running = String(timer.running);
+      ind.querySelector(".nav-label").textContent = `${c ? c.name : "計時"} ${fmtClock(ms)}`;
+      ind.title = `${c ? c.name : "計時"} ${fmtClock(ms)}${timer.running ? "" : "（暫停中）"}`;
+    }
+  }
+  document.title = timer ? `${timer.running ? "⏱" : "⏸"} ${fmtClock(ms)} · 讀書手帳` : "讀書手帳";
+}
+
+function renderTimerPanel() {
+  const ws = ui.timerWeek;
+  const we = addDays(ws, 6);
+  const wsStr = fmtDate(ws);
+  const weStr = fmtDate(we);
+  const sessions = allSessions();
+  const inWeek = (s, a, b) => s.date >= a && s.date <= b;
+  const week = sessions.filter(s => inWeek(s, wsStr, weStr));
+  const prevWs = addDays(ws, -7);
+  const prevTotal = sessions.filter(s => inWeek(s, fmtDate(prevWs), fmtDate(addDays(prevWs, 6)))).reduce((n, s) => n + s.minutes, 0);
+  const total = week.reduce((n, s) => n + s.minutes, 0);
+  const isThisWeek = wsStr === fmtDate(mondayOf(new Date()));
+  const wn = weekNo(ws);
+  const today = todayStr();
+
+  // 每天
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = fmtDate(addDays(ws, i));
+    return { d, min: week.filter(s => s.date === d).reduce((n, s) => n + s.minutes, 0), label: DOW[i] };
+  });
+  const maxDay = Math.max(60, ...days.map(x => x.min));
+  const dayChart = `
+    <div class="day-chart" role="img" aria-label="本週每天讀書時間">
+      ${days.map(x => `
+        <div class="day-col ${x.d === today ? "today" : ""}" title="${mdDow(x.d)}：${x.min ? fmtDur(x.min) : "沒有紀錄"}">
+          <span class="day-val">${fmtHoursShort(x.min)}</span>
+          <span class="day-bar-wrap"><span class="day-bar" style="height:${(x.min / maxDay) * 100}%"></span></span>
+          <span class="day-label">${x.label}</span>
+        </div>`).join("")}
+    </div>`;
+
+  // 各科
+  const byCourse = new Map();
+  for (const s of week) byCourse.set(s.course, (byCourse.get(s.course) || 0) + s.minutes);
+  const rows = [...byCourse.entries()].sort((a, b) => b[1] - a[1]);
+  const maxCourse = Math.max(1, ...rows.map(r => r[1]));
+  const courseBars = rows.length ? `
+    <ul class="course-bars">
+      ${rows.map(([id, min]) => {
+        const c = courseById(id);
+        return `
+          <li>
+            <span class="cb-name">${esc(c ? c.name : id)}</span>
+            <span class="cb-track"><span class="cb-fill" style="width:${(min / maxCourse) * 100}%;--c:${c ? c.color : "var(--muted)"}"></span></span>
+            <span class="cb-val">${fmtDur(min)}</span>
+          </li>`;
+      }).join("")}
+    </ul>` : `<p class="hint">${isThisWeek ? "這週還沒有計時紀錄，選一科按「開始」吧。" : "這週沒有計時紀錄。"}</p>`;
+
+  const diff = total - prevTotal;
+  const compare = prevTotal || total
+    ? `上週 ${fmtDur(prevTotal)}${diff ? ` · ${diff > 0 ? "多" : "少"} ${fmtDur(Math.abs(diff))}` : " · 一樣"}`
+    : "";
+
+  // 計時器
+  const running = timer?.running;
+  const paused = timer && !timer.running;
+  const tc = timer ? courseById(timer.course) : null;
+  const controls = !timer ? `
+      <select id="timerCourse" class="input" aria-label="計時科目">
+        ${courseOptions(ui.progressCourse !== "all" ? ui.progressCourse : (local.settings.lastTimerCourse || ""), { allowEmpty: false })}
+      </select>
+      <button class="btn btn-primary" data-action="timer-start">▶ 開始</button>` : `
+      <span class="timer-course" style="--c:${tc ? tc.color : "var(--muted)"}">${esc(tc ? tc.name : "")}</span>
+      ${running ? `<button class="btn" data-action="timer-pause">⏸ 暫停</button>` : `<button class="btn btn-primary" data-action="timer-resume">▶ 繼續</button>`}
+      <button class="btn btn-danger" data-action="timer-stop">■ 結束並記錄</button>`;
+
+  const list = week.sort((a, b) => `${b.date}${b.start || ""}`.localeCompare(`${a.date}${a.start || ""}`)).map(s => {
+    const c = courseById(s.course);
+    return `
+      <li>
+        <span class="course-tag" style="--c:${c ? c.color : "var(--muted)"}">${esc(c ? c.name : s.course)}</span>
+        <span class="sess-date">${mdDow(s.date)}${s.start ? ` ${esc(s.start)}` : ""}</span>
+        <span class="sess-min">${fmtDur(s.minutes)}</span>
+        <button class="icon-btn sm" data-action="delete-session" data-id="${esc(s.id)}" aria-label="刪除這筆紀錄" title="刪除">✕</button>
+      </li>`;
+  }).join("");
+
+  return `
+    <section class="panel timer-panel">
+      <div class="timer-grid">
+        <div class="timer-left ${running ? "running" : ""} ${paused ? "paused" : ""}">
+          <h2>讀書計時</h2>
+          <div class="timer-display" id="timerDisplay" aria-live="off">${fmtClock(timerElapsedMs())}</div>
+          <div class="timer-controls">${controls}</div>
+          <button class="text-link link-btn" data-action="new-session">＋ 補登讀書時間</button>
+        </div>
+        <div class="timer-right">
+          <div class="week-sum">
+            <div>
+              <div class="eyebrow">${isThisWeek ? "本週" : `${md(ws)} – ${md(we)}`}${wn ? ` · 第 ${wn} 週` : ""}讀書時間</div>
+              <div class="week-total">${fmtDur(total)}</div>
+              <div class="week-compare">${esc(compare)}</div>
+            </div>
+            <div class="week-nav">
+              <button class="icon-btn" data-action="timer-week-prev" aria-label="上一週">‹</button>
+              <button class="btn btn-sm" data-action="timer-week-today" ${isThisWeek ? "disabled" : ""}>本週</button>
+              <button class="icon-btn" data-action="timer-week-next" aria-label="下一週">›</button>
+            </div>
+          </div>
+          ${dayChart}
+          ${courseBars}
+        </div>
+      </div>
+      ${week.length ? `
+        <details class="sess-details">
+          <summary>${isThisWeek ? "本週" : "這週"}紀錄（${week.length} 筆）</summary>
+          <ul class="sess-list">${list}</ul>
+        </details>` : ""}
+    </section>`;
+}
+
+function openSessionDialog() {
+  const dlg = document.getElementById("sessionDialog");
+  const form = dlg.querySelector("form");
+  form.reset();
+  form.querySelector(".form-error").textContent = "";
+  form.course.innerHTML = courseOptions(ui.progressCourse !== "all" ? ui.progressCourse : (local.settings.lastTimerCourse || ""), { allowEmpty: false });
+  form.date.value = todayStr();
+  dlg.showModal();
+  form.hours.focus();
+}
+
+function saveSession(form) {
+  const err = form.querySelector(".form-error");
+  const minutes = (Number(form.hours.value) || 0) * 60 + (Number(form.minutes.value) || 0);
+  if (!form.course.value || !form.date.value) { err.textContent = "請選擇科目和日期。"; return; }
+  if (minutes < 1 || minutes > 24 * 60) { err.textContent = "請填寫 1 分鐘到 24 小時之間的時間。"; return; }
+  upsertItem("sessions", [], { id: uid("s"), course: form.course.value, date: form.date.value, start: "", minutes });
+  document.getElementById("sessionDialog").close();
+  ui.timerWeek = mondayOf(parseDate(form.date.value));
+  toast(`已補登 ${fmtDur(minutes)}`);
+  render();
+}
+
 /* ===================== Progress ===================== */
 
 function renderProgress() {
@@ -919,6 +1155,7 @@ function renderProgress() {
       </div>
       <button class="btn btn-primary" data-action="new-progress">＋ 新增上課紀錄</button>
     </div>
+    ${renderTimerPanel()}
     <div class="tip">
       <span class="tip-icon" aria-hidden="true">💬</span>
       <p>不想自己打字？把上課內容（文字或講義照片）傳給 Claude，說「幫我記到讀書進度」，Claude 會整理好寫進網站。</p>
@@ -1311,6 +1548,23 @@ document.addEventListener("click", e => {
     case "sync-now": pullSync().then(() => toast(sync.status === "error" ? `同步失敗：${sync.message}` : "已同步")); break;
 
     case "progress-filter": ui.progressCourse = t.dataset.course; render(); window.scrollTo({ top: 0 }); break;
+
+    case "timer-start": {
+      const course = document.getElementById("timerCourse")?.value;
+      if (course && local.settings.lastTimerCourse !== course) { local.settings.lastTimerCourse = course; saveLocal(); }
+      timerStart(course);
+      break;
+    }
+    case "timer-pause": timerPause(); break;
+    case "timer-resume": timerResume(); break;
+    case "timer-stop": timerStop(); break;
+    case "timer-week-prev": ui.timerWeek = addDays(ui.timerWeek, -7); render(); break;
+    case "timer-week-next": ui.timerWeek = addDays(ui.timerWeek, 7); render(); break;
+    case "timer-week-today": ui.timerWeek = mondayOf(new Date()); render(); break;
+    case "new-session": openSessionDialog(); break;
+    case "delete-session":
+      if (confirm("確定刪除這筆讀書時間嗎？")) { removeItem("sessions", id); toast("已刪除"); render(); }
+      break;
     case "new-progress": openProgressDialog(); break;
     case "edit-progress": openProgressDialog(id); break;
     case "delete-progress": {
@@ -1375,6 +1629,7 @@ document.addEventListener("submit", e => {
   if (kind === "event") saveEvent(form);
   else if (kind === "progress") saveProgress(form);
   else if (kind === "homework") saveHomework(form);
+  else if (kind === "session") saveSession(form);
   else if (kind === "settings") {
     local.settings.semesterStart = form.semesterStart.value;
     saveLocal();
@@ -1426,6 +1681,10 @@ window.addEventListener("beforeunload", e => {
 });
 
 setSyncStatus(syncEnabled() ? "loading" : "off");
+// 計時器每秒更新
+setInterval(updateTimerUI, 1000);
+updateTimerUI();
+
 loadData().then(() => {
   render();
   if (syncEnabled()) pullSync();

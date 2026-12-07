@@ -936,6 +936,88 @@ html.sidebar-collapsed .sync-dot { position: absolute; top: 9px; right: 14px; }
   .today-grid { grid-template-columns: 1fr; }
 }
 
+
+/* ---------- 讀書計時 ---------- */
+.timer-panel { margin-bottom: 24px; }
+.timer-grid { display: grid; grid-template-columns: minmax(240px, 320px) 1fr; gap: 28px; }
+.timer-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding-right: 28px;
+  border-right: 1px solid var(--line);
+}
+.timer-left h2 { margin: 0; font-family: var(--serif); font-size: 19px; }
+.timer-display {
+  font-family: var(--serif);
+  font-size: 44px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.timer-left.running .timer-display { color: var(--ink); }
+.timer-left.paused .timer-display { color: var(--gold); }
+.timer-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.timer-controls select.input { min-width: 130px; }
+.timer-course {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--c);
+  margin-right: 4px;
+}
+.timer-course::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.timer-left.running .timer-course::before { animation: pulse 1s ease-in-out infinite alternate; }
+.link-btn { border: 0; background: none; padding: 0; cursor: pointer; }
+
+.week-sum { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.week-total { font-family: var(--serif); font-size: 28px; font-weight: 900; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.week-compare { font-size: 13px; color: var(--muted); }
+
+.day-chart {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  height: 120px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.day-col { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.day-val { font-size: 11px; color: var(--ink-2); height: 16px; font-variant-numeric: tabular-nums; }
+.day-bar-wrap { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.day-bar { width: min(28px, 70%); background: var(--accent); border-radius: 4px 4px 0 0; }
+.day-label { font-size: 12px; color: var(--muted); padding: 4px 0; }
+.day-col.today .day-label { color: var(--wine); font-weight: 700; }
+
+.course-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.course-bars li { display: grid; grid-template-columns: 90px 1fr auto; gap: 10px; align-items: center; font-size: 14px; }
+.cb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.cb-track { height: 10px; }
+.cb-fill { display: block; height: 100%; min-width: 4px; background: var(--c); border-radius: 0 4px 4px 0; }
+.cb-val { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.sess-details { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
+.sess-details summary { cursor: pointer; color: var(--accent); font-weight: 500; }
+.sess-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.sess-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.sess-list li:last-child { border-bottom: 0; }
+.sess-date { color: var(--muted); font-variant-numeric: tabular-nums; }
+.sess-min { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.icon-btn.sm { width: 28px; height: 28px; font-size: 12px; }
+
+.timer-indicator { color: var(--wine); font-weight: 700; font-variant-numeric: tabular-nums; }
+.timer-indicator[data-running="false"] { color: var(--gold); }
+.timer-indicator[data-running="true"] .nav-icon { animation: pulse 1s ease-in-out infinite alternate; }
+
+@media (max-width: 900px) {
+  .timer-grid { grid-template-columns: 1fr; gap: 20px; }
+  .timer-left { padding-right: 0; border-right: 0; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 720px) {
   /* 手機：側邊欄變成從左邊滑出的抽屜 */
