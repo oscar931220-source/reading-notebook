@@ -11,7 +11,13 @@
   },
   "assignments": {
     "added": [],
-    "patch": {},
+    "patch": {
+      "cool-405632": {
+        "id": "cool-405632",
+        "note": "",
+        "done": true
+      }
+    },
     "removed": []
   },
   "settings": {
