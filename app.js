@@ -680,6 +680,10 @@ function openHomeworkDialog(id = "") {
 
   dlg.querySelector("#homeworkDialogTitle").textContent = isCool ? "NTU COOL 作業" : a ? "編輯作業" : "新增作業";
   dlg.querySelector('[data-action="delete-homework"]').hidden = !a || isCool;
+  const doneBtn = dlg.querySelector('[data-action="dialog-toggle-done"]');
+  doneBtn.hidden = !a;
+  doneBtn.textContent = a?.done ? "↺ 改回未完成" : "✓ 已完成";
+  delete form.dataset.toggleDone;
   dlg.showModal();
   (isCool ? form.note : form.title).focus();
 }
@@ -687,9 +691,12 @@ function openHomeworkDialog(id = "") {
 function saveHomework(form) {
   const err = form.querySelector(".form-error");
   const existing = form.id.value ? allAssignments().find(x => x.id === form.id.value) : null;
+  const toggleDone = form.dataset.toggleDone === "1";
+  delete form.dataset.toggleDone;
+  const done = toggleDone ? !existing?.done : (existing?.done || false);
 
   if (existing?.source === "cool") {
-    upsertItem("assignments", assignmentBase(), { id: existing.id, note: form.note.value.trim() });
+    upsertItem("assignments", assignmentBase(), { id: existing.id, note: form.note.value.trim(), done });
   } else {
     const title = form.title.value.trim();
     if (!title) { err.textContent = "請填寫作業名稱。"; return; }
@@ -703,11 +710,11 @@ function saveHomework(form) {
       due: date ? (time ? `${date}T${time}` : date) : "",
       url: form.url.value.trim(),
       note: form.note.value.trim(),
-      done: existing?.done || false
+      done
     });
   }
   document.getElementById("homeworkDialog").close();
-  toast(existing ? "作業已更新" : "已新增作業");
+  toast(toggleDone ? (done ? "完成！" : "已改回未完成") : existing ? "作業已更新" : "已新增作業");
   render();
 }
 
@@ -798,6 +805,13 @@ document.addEventListener("click", e => {
         toast(a.done ? "已標記為未完成" : "完成！");
         render();
       }
+      break;
+    }
+    case "dialog-toggle-done": {
+      // 連同備註一起儲存，並切換完成狀態
+      const form = t.closest("form");
+      form.dataset.toggleDone = "1";
+      form.requestSubmit();
       break;
     }
     case "delete-homework": {

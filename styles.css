@@ -214,6 +214,8 @@ button { cursor: pointer; }
 .btn-primary:hover { background: color-mix(in srgb, var(--accent) 86%, black); border-color: transparent; }
 .btn-danger { color: var(--wine); border-color: color-mix(in srgb, var(--wine) 40%, transparent); }
 .btn-danger:hover { background: var(--wine-soft); border-color: var(--wine); }
+.btn-done { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); font-weight: 700; }
+.btn-done:hover { background: var(--accent-soft); border-color: var(--accent); }
 .btn-sm { min-height: 30px; padding: 0 10px; font-size: 13px; border-radius: 8px; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
 
