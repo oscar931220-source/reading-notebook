@@ -14,7 +14,8 @@
 
 ## push 之前
 網站和 GitHub Actions 都會直接 commit 到 `main`（`overlay.json`、`cool.json`），push 前先 `git pull --rebase origin main`。
-
+## 使用者的長期指示
+- 讀書進度、作業、考試這類資料的更新，直接 commit 並 push 到 `main`（網站從 main 發布）。push 前先 `git pull --rebase origin main`。
 ## 使用者說「幫我記到讀書進度」時
 在 `data/progress.json` 的陣列裡加一筆：
 
