@@ -110,7 +110,15 @@
     "removed": []
   },
   "sessions": {
-    "added": [],
+    "added": [
+      {
+        "id": "s-mxddpqzglmwu",
+        "course": "mechanics",
+        "date": "2026-12-07",
+        "start": "20:23",
+        "minutes": 94
+      }
+    ],
     "patch": {},
     "removed": []
   },
