@@ -1,4 +1,7 @@
 {
+  "settings": {
+    "semesterStart": "2026-09-07"
+  },
   "events": {
     "added": [],
     "patch": {},
@@ -104,8 +107,5 @@
       }
     },
     "removed": []
-  },
-  "settings": {
-    "semesterStart": "2026-09-07"
   }
 }
