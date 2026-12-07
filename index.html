@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261207c" />
+  <link rel="stylesheet" href="styles.css?v=20261208a" />
   <script>
     // 在畫面出現前套用上次的側邊欄狀態，避免閃一下
     try { if (localStorage.getItem("sidebar-collapsed") === "1") document.documentElement.classList.add("sidebar-collapsed"); } catch {}
@@ -217,6 +217,7 @@
       <p class="form-error" role="alert"></p>
       <div class="modal-foot">
         <button class="btn btn-danger mr-auto" type="button" data-action="delete-homework" hidden>刪除</button>
+        <button class="btn btn-quiet" type="button" data-action="dialog-toggle-ignore" hidden>忽略</button>
         <button class="btn btn-done" type="button" data-action="dialog-toggle-done" hidden>✓ 已完成</button>
         <button class="btn" type="button" data-action="close-dialog">取消</button>
         <button class="btn btn-primary" type="submit">儲存</button>
@@ -259,6 +260,33 @@
     </form>
   </dialog>
 
+  <!-- Course manager -->
+  <dialog id="courseDialog" class="modal modal-wide" aria-labelledby="courseDialogTitle">
+    <form class="modal-body" data-form="courses" novalidate>
+      <div class="modal-head">
+        <h2 id="courseDialogTitle">科目管理</h2>
+        <button class="icon-btn" type="button" data-action="close-dialog" aria-label="關閉">✕</button>
+      </div>
+      <div class="course-top">
+        <label class="filter-group">學期
+          <select class="input" name="semester" data-change="course-sem"></select>
+        </label>
+        <span class="muted" id="creditSum"></span>
+      </div>
+      <div class="course-head" aria-hidden="true">
+        <span>顏色</span><span>科目名稱</span><span>學分</span><span>COOL 課名關鍵字</span><span></span><span></span>
+      </div>
+      <div id="courseRows" class="course-rows"></div>
+      <button class="btn btn-sm" type="button" data-action="course-add-row">＋ 新增科目</button>
+      <p class="hint" style="margin-top:12px">「封存」的科目不會再出現在選單和總覽，但它的上課紀錄、作業和讀書時間都會保留。有紀錄的科目不能刪除，請改用封存。</p>
+      <p class="form-error" role="alert"></p>
+      <div class="modal-foot">
+        <button class="btn" type="button" data-action="close-dialog">取消</button>
+        <button class="btn btn-primary" type="submit">儲存</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Settings -->
   <dialog id="settingsDialog" class="modal" aria-labelledby="settingsTitle">
     <form class="modal-body" data-form="settings">
@@ -266,10 +294,39 @@
         <h2 id="settingsTitle">設定</h2>
         <button class="icon-btn" type="button" data-action="close-dialog" aria-label="關閉">✕</button>
       </div>
-      <div class="field">
-        <label for="s-semester">本學期第 1 週的星期一</label>
-        <input id="s-semester" class="input" name="semesterStart" type="date" />
-        <span class="hint">用來在行事曆和讀書進度上標示「第幾週」。</span>
+      <h3 class="subhead">學期與科目</h3>
+      <div class="field-row">
+        <div class="field">
+          <label for="s-current">目前學期</label>
+          <select id="s-current" class="input" name="currentSemester" data-change="settings-sem"></select>
+        </div>
+        <div class="field">
+          <label for="s-semester">這學期第 1 週的星期一</label>
+          <input id="s-semester" class="input" name="semesterStart" type="date" />
+        </div>
+      </div>
+      <p class="hint"><span id="semesterSummary"></span>。第 1 週的日期用來標示「第幾週」，也決定每週課表從哪天開始套用。</p>
+      <div class="btn-row">
+        <button class="btn" type="button" data-action="open-courses">科目管理</button>
+        <button class="btn" type="button" data-action="toggle-new-semester">＋ 新學期</button>
+      </div>
+      <div id="newSemester" class="new-sem" hidden>
+        <div class="field-row">
+          <div class="field">
+            <label for="s-newname">學期名稱</label>
+            <input id="s-newname" class="input" name="newSemName" autocomplete="off" placeholder="例如 115-2" />
+          </div>
+          <div class="field">
+            <label for="s-newstart">第 1 週的星期一</label>
+            <input id="s-newstart" class="input" name="newSemStart" type="date" />
+          </div>
+        </div>
+        <div class="field">
+          <label>延用哪些科目（新學期會建立同名科目；舊學期的科目和紀錄都會保留）</label>
+          <div id="carryList" class="carry-list"></div>
+        </div>
+        <p class="hint">新學期開始後，舊學期的每週課表就不會再出現在行事曆上。新學期的課表要另外新增。</p>
+        <button class="btn btn-primary" type="button" data-action="create-semester">建立並切換到新學期</button>
       </div>
       <div class="modal-foot">
         <button class="btn btn-primary" type="submit">儲存設定</button>
@@ -321,8 +378,8 @@
     </form>
   </dialog>
 
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" popover="manual"></div>
 
-  <script src="app.js?v=20261207c"></script>
+  <script src="app.js?v=20261208a"></script>
 </body>
 </html>

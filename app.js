@@ -17,7 +17,7 @@ const DOW = ["一", "二", "三", "四", "五", "六", "日"];
 const HOUR_START = 7;
 const HOUR_END = 23;
 const HOUR_PX = 52;
-const COLLECTIONS = ["events", "progress", "assignments", "sessions"];
+const COLLECTIONS = ["events", "progress", "assignments", "sessions", "courses"];
 
 const data = {
   courses: [],
@@ -33,6 +33,8 @@ let local = loadLocal();
 const ui = {
   weekStart: mondayOf(new Date()),
   progressCourse: "all",
+  progressSemester: null,
+  hwSelected: null, // 批次選取模式時是 Set
   timerWeek: mondayOf(new Date()),
   hwFilter: "todo",
   hwCourse: "all"
@@ -59,7 +61,7 @@ function md(d) { return `${d.getMonth() + 1}/${d.getDate()}`; }
 function mdDow(dateStr) { const d = parseDate(dateStr); return `${md(d)}（${DOW[(d.getDay() + 6) % 7]}）`; }
 
 function weekNo(date) {
-  const start = local.settings.semesterStart;
+  const start = semesterById(semesterOf(fmtDate(date)))?.start;
   if (!start) return null;
   const diff = Math.floor((mondayOf(date) - mondayOf(parseDate(start))) / 86400000);
   const n = Math.floor(diff / 7) + 1;
@@ -88,7 +90,15 @@ function loadLocal() {
   catch { return normalizeLocal({}); }
 }
 
+let batching = false;
+/** 一次改很多筆時只存一次 */
+function withBatch(fn) {
+  batching = true;
+  try { fn(); } finally { batching = false; saveLocal(); }
+}
+
 function saveLocal() {
+  if (batching) return;
   localStorage.setItem(LOCAL_KEY, JSON.stringify(local));
   if (syncEnabled()) {
     sync.meta.dirty = true;
@@ -421,9 +431,46 @@ function disconnectSync() {
   toast("已中斷同步，資料保留在這台裝置");
 }
 
+/* ===================== 學期 ===================== */
+
+const FIRST_SEMESTER = "115-1";
+const itemSemester = x => (x && x.semester) || FIRST_SEMESTER;
+
+/** 所有學期（依開始日期排序）。舊資料沒有學期清單時，用「第 1 週星期一」建立第一個學期 */
+function semesters() {
+  const list = Array.isArray(local.settings.semesters) && local.settings.semesters.length
+    ? local.settings.semesters
+    : [{ id: FIRST_SEMESTER, start: local.settings.semesterStart || "2026-09-07" }];
+  return [...list].sort((a, b) => a.start.localeCompare(b.start));
+}
+function semesterById(id) { return semesters().find(s => s.id === id) || null; }
+function currentSemesterId() {
+  const list = semesters();
+  return list.some(s => s.id === local.settings.currentSemester) ? local.settings.currentSemester : list[list.length - 1].id;
+}
+/** 某一天屬於哪個學期：開始日期 ≤ 那天的最後一個學期 */
+function semesterOf(dateStr) {
+  const list = semesters();
+  let cur = list[0];
+  for (const s of list) if (s.start <= dateStr) cur = s;
+  return cur.id;
+}
+/** 單次行程看日期；每週重複的課只在它所屬的學期期間出現 */
+function occursOn(ev, ds) {
+  if (ev.date) return ev.date === ds;
+  return Number(ev.day) === isoDow(ds) && itemSemester(ev) === semesterOf(ds);
+}
+
 /* ===================== Courses ===================== */
 
-function courseById(id) { return data.courses.find(c => c.id === id) || null; }
+const COURSE_PALETTE = ["#2f5d50", "#8c2f39", "#2f5f8a", "#9a5a12", "#6b4f8a", "#3f6e2f", "#7a4a2a", "#1f6e74", "#a23b5e", "#4a5a8c", "#5e6b2a", "#8a3f1f"];
+
+const allCourses = () => merged("courses", data.courses);
+const coursesOf = sem => allCourses().filter(c => itemSemester(c) === sem);
+/** 目前學期、沒有封存的科目：用在選單和總覽 */
+const activeCourses = () => coursesOf(currentSemesterId()).filter(c => !c.archived);
+
+function courseById(id) { return allCourses().find(c => c.id === id) || null; }
 
 /** 用科目 id、名稱或 NTU COOL 的課名找出對應科目 */
 function resolveCourse(item) {
@@ -433,7 +480,9 @@ function resolveCourse(item) {
   }
   const name = item.courseName || item.course || "";
   if (!name) return null;
-  return data.courses.find(c => [c.name, ...(c.aliases || [])].some(n => n && (name.includes(n) || n.includes(name)))) || null;
+  const match = c => [c.name, ...(c.aliases || [])].some(n => n && (name.includes(n) || n.includes(name)));
+  // 先找目前學期的科目，找不到再找舊學期
+  return activeCourses().find(match) || allCourses().find(match) || null;
 }
 
 function courseLabel(item) {
@@ -449,7 +498,10 @@ function courseTag(item) {
 }
 
 function courseOptions(selected, { allowEmpty = true } = {}) {
-  const opts = data.courses.map(c => `<option value="${esc(c.id)}" ${c.id === selected ? "selected" : ""}>${esc(c.name)}</option>`);
+  const list = activeCourses();
+  const old = selected && !list.some(c => c.id === selected) ? courseById(selected) : null;
+  if (old) list.unshift(old);
+  const opts = list.map(c => `<option value="${esc(c.id)}" ${c.id === selected ? "selected" : ""}>${esc(c.name)}${c === old ? `（${esc(itemSemester(c))}${c.archived ? "・已封存" : ""}）` : ""}</option>`);
   return (allowEmpty ? `<option value="">（無）</option>` : "") + opts.join("");
 }
 
@@ -475,9 +527,16 @@ let toastTimer;
 function toast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg;
+  // 用 popover 放到最上層，對話框開著時也看得到
+  if (el.showPopover) {
+    try { if (el.matches(":popover-open")) el.hidePopover(); el.showPopover(); } catch { /* 舊瀏覽器 */ }
+  }
   el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+  toastTimer = setTimeout(() => {
+    el.classList.remove("show");
+    setTimeout(() => { if (!el.classList.contains("show") && el.hidePopover) try { el.hidePopover(); } catch { /* ignore */ } }, 250);
+  }, 2400);
 }
 
 function notice() {
@@ -513,7 +572,7 @@ function renderToday() {
 
   // 今天的課與行程
   const todays = [
-    ...allEvents().filter(ev => (ev.date ? ev.date === ds : Number(ev.day) === dow)),
+    ...allEvents().filter(ev => occursOn(ev, ds)),
     ...coolEventItems().filter(ev => ev.date === ds)
   ];
   const allDay = todays.filter(ev => ev.allDay || !ev.start);
@@ -555,7 +614,7 @@ function renderToday() {
     </section>`;
 
   // 作業
-  const todo = allAssignments().filter(a => !a.done && a.due);
+  const todo = allAssignments().filter(a => !a.done && !a.ignored && a.due);
   const dueMs = a => new Date(a.due.length > 10 ? a.due : `${a.due}T23:59:59`).getTime();
   const tomorrow = fmtDate(addDays(now, 1));
   const overdue = todo.filter(a => dueMs(a) < now.getTime());
@@ -590,7 +649,7 @@ function renderToday() {
 
   // 各科停點
   const entries = allProgress().sort((a, b) => b.date.localeCompare(a.date));
-  const latest = data.courses.map(c => ({ c, e: entries.find(x => resolveCourse(x)?.id === c.id) })).filter(x => x.e);
+  const latest = activeCourses().map(c => ({ c, e: entries.find(x => resolveCourse(x)?.id === c.id) })).filter(x => x.e);
   const progPanel = `
     <section class="panel">
       <div class="section-head">
@@ -670,7 +729,7 @@ function renderCalendar() {
 
     const allDay = [];
 
-    [...events.filter(ev => (ev.date ? ev.date === ds : Number(ev.day) === i + 1)), ...coolEvents.filter(ev => ev.date === ds)]
+    [...events.filter(ev => occursOn(ev, ds)), ...coolEvents.filter(ev => ev.date === ds)]
       .forEach(ev => {
         if (ev.allDay || !ev.start) { allDay.push({ type: "event", ev }); return; }
         const s = Math.max(minTop, toMin(ev.start));
@@ -679,7 +738,7 @@ function renderCalendar() {
       });
 
     assignments
-      .filter(a => a.due && a.due.slice(0, 10) === ds)
+      .filter(a => a.due && !a.ignored && a.due.slice(0, 10) === ds)
       .forEach(a => {
         if (a.due.length <= 10) { allDay.push({ type: "due", a }); return; }
         const t = toMin(a.due.slice(11, 16));
@@ -737,7 +796,8 @@ function renderCalendar() {
   const times = Array.from({ length: hours }, (_, i) =>
     i === 0 ? "" : `<span style="top:${i * HOUR_PX}px">${pad(HOUR_START + i)}:00</span>`).join("");
 
-  const usedCourses = data.courses.filter(c => events.some(ev => resolveCourse(ev)?.id === c.id));
+  const weekDates = days.map(fmtDate);
+  const usedCourses = allCourses().filter(c => events.some(ev => resolveCourse(ev)?.id === c.id && weekDates.some(d => occursOn(ev, d))));
   const end = addDays(ws, 6);
 
   app.innerHTML = `
@@ -834,7 +894,8 @@ function saveEvent(form) {
     note: form.note.value.trim(),
     kind: isExam ? "exam" : form.course.value ? "class" : "other",
     day: weekly ? isoDow(date) : null,
-    date: weekly ? null : date
+    date: weekly ? null : date,
+    semester: weekly ? semesterOf(date) : null
   };
   upsertItem("events", data.schedule, item);
   document.getElementById("eventDialog").close();
@@ -1080,15 +1141,27 @@ function saveSession(form) {
 /* ===================== Progress ===================== */
 
 function renderProgress() {
-  const entries = allProgress().sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)));
+  const sem = semesterById(ui.progressSemester) ? ui.progressSemester : currentSemesterId();
+  const semCourses = coursesOf(sem).filter(c => !c.archived || allProgress().some(e => e.course === c.id));
+  const inSem = e => {
+    const c = resolveCourse(e);
+    return c ? itemSemester(c) === sem : sem === currentSemesterId();
+  };
+  const entries = allProgress().filter(inSem).sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)));
+  if (ui.progressCourse !== "all" && !semCourses.some(c => c.id === ui.progressCourse)) ui.progressCourse = "all";
   const filter = ui.progressCourse;
+  const semList = semesters();
+  const semPicker = semList.length > 1 ? `
+    <div class="chips sem-chips" role="group" aria-label="學期">
+      ${semList.map(x => `<button class="chip" data-action="progress-semester" data-sem="${esc(x.id)}" aria-pressed="${x.id === sem}">${esc(x.id)}${x.id === currentSemesterId() ? "（本學期）" : ""}</button>`).join("")}
+    </div>` : "";
   const shown = filter === "all" ? entries : entries.filter(e => resolveCourse(e)?.id === filter);
 
   const countFor = id => entries.filter(e => resolveCourse(e)?.id === id).length;
   const chips = `
     <div class="chips" role="group" aria-label="篩選科目">
       <button class="chip" data-action="progress-filter" data-course="all" aria-pressed="${filter === "all"}">全部 <span class="count">${entries.length}</span></button>
-      ${data.courses.map(c => `
+      ${semCourses.map(c => `
         <button class="chip" style="--c:${c.color}" data-action="progress-filter" data-course="${esc(c.id)}" aria-pressed="${filter === c.id}">
           <span class="dot"></span>${esc(c.name)} <span class="count">${countFor(c.id)}</span>
         </button>`).join("")}
@@ -1096,7 +1169,7 @@ function renderProgress() {
 
   const overview = filter === "all" ? `
     <div class="course-grid">
-      ${data.courses.map(c => {
+      ${semCourses.map(c => {
         const latest = entries.find(e => resolveCourse(e)?.id === c.id);
         return `
           <button class="course-card" style="--c:${c.color}" data-action="progress-filter" data-course="${esc(c.id)}">
@@ -1156,6 +1229,7 @@ function renderProgress() {
       <button class="btn btn-primary" data-action="new-progress">＋ 新增上課紀錄</button>
     </div>
     ${renderTimerPanel()}
+    ${semPicker}
     <div class="tip">
       <span class="tip-icon" aria-hidden="true">💬</span>
       <p>不想自己打字？把上課內容（文字或講義照片）傳給 Claude，說「幫我記到讀書進度」，Claude 會整理好寫進網站。</p>
@@ -1274,8 +1348,10 @@ function renderHomework() {
   let list = allAssignments();
   if (ui.hwCourse !== "all") list = list.filter(a => resolveCourse(a)?.id === ui.hwCourse);
 
-  const todo = list.filter(a => !a.done);
+  const todo = list.filter(a => !a.done && !a.ignored);
   const done = list.filter(a => a.done);
+  const ignored = list.filter(a => a.ignored && !a.done);
+  const batch = ui.hwSelected;
   const byDue = (a, b) => (a.due || "9999").localeCompare(b.due || "9999");
   const nowMs = Date.now();
   const weekLater = nowMs + 7 * 86400000;
@@ -1292,29 +1368,39 @@ function renderHomework() {
   if (ui.hwFilter === "done" || ui.hwFilter === "all") {
     groups.push({ key: "done", title: "已完成", items: [...done].sort((a, b) => byDue(b, a)) });
   }
+  if (ui.hwFilter === "ignored" || ui.hwFilter === "all") {
+    groups.push({ key: "ignored", title: "已忽略", items: [...ignored].sort((a, b) => byDue(b, a)) });
+  }
+  ui.hwGroups = Object.fromEntries(groups.map(g => [g.key, g.items.map(a => a.id)]));
 
   const item = a => {
     const info = dueInfo(a);
     const url = safeUrl(a.url);
     const isCool = a.source === "cool";
+    const selected = batch?.has(a.id);
+    const lead = batch
+      ? `<input class="hw-select" type="checkbox" data-id="${esc(a.id)}" ${selected ? "checked" : ""} aria-label="選取 ${esc(a.title)}" />`
+      : `<button class="hw-check" data-action="toggle-homework" data-id="${esc(a.id)}" aria-pressed="${!!a.done}" aria-label="${a.done ? "標記為未完成" : "標記為完成"}">✓</button>`;
     return `
-      <li class="hw-item ${a.done ? "done" : ""}">
-        <button class="hw-check" data-action="toggle-homework" data-id="${esc(a.id)}" aria-pressed="${!!a.done}" aria-label="${a.done ? "標記為未完成" : "標記為完成"}">✓</button>
+      <li class="hw-item ${a.done ? "done" : ""} ${a.ignored && !a.done ? "ignored" : ""} ${selected ? "selected" : ""}">
+        ${lead}
         <div class="hw-main">
           <div class="hw-title">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(a.title)} ↗</a>` : esc(a.title)}</div>
           <div class="hw-meta">
             ${courseTag(a)}
             ${isCool ? `<span class="badge">NTU COOL</span>` : ""}
             ${isCool && a.submitted ? `<span>已繳交</span>` : ""}
+            ${a.ignored && !a.done ? `<span class="badge">已忽略</span>` : ""}
           </div>
           ${a.note ? `<p class="hw-note">${esc(a.note)}</p>` : ""}
         </div>
         <div class="hw-due ${info.cls}">
           <strong>${esc(info.date)}</strong>
           <span class="left">${esc(info.left)}</span>
-          <div class="hw-actions">
+          ${batch ? "" : `<div class="hw-actions">
+            ${!a.done ? `<button class="btn btn-sm btn-quiet" data-action="hw-ignore" data-id="${esc(a.id)}">${a.ignored ? "取消忽略" : "忽略"}</button>` : ""}
             <button class="btn btn-sm" data-action="edit-homework" data-id="${esc(a.id)}">${isCool ? "備註" : "編輯"}</button>
-          </div>
+          </div>`}
         </div>
       </li>`;
   };
@@ -1322,11 +1408,13 @@ function renderHomework() {
   const shownGroups = groups.filter(g => g.items.length);
   const body = shownGroups.length ? shownGroups.map(g => `
       <section class="hw-group ${g.key}">
-        <h2>${esc(g.title)} <span class="count">${g.items.length}</span></h2>
+        <h2>${esc(g.title)} <span class="count">${g.items.length}</span>
+          ${batch ? `<button class="btn btn-sm" data-action="hw-select-group" data-group="${g.key}">${g.items.every(a => batch.has(a.id)) ? "取消全選" : "全選"}</button>` : ""}
+        </h2>
         <ul class="hw-list">${g.items.map(item).join("")}</ul>
       </section>`).join("") : `
       <div class="empty">
-        <p>${ui.hwFilter === "done" ? "還沒有完成的作業。" : "目前沒有待交的作業 🎉"}</p>
+        <p>${ui.hwFilter === "done" ? "還沒有完成的作業。" : ui.hwFilter === "ignored" ? "沒有忽略的作業。" : "目前沒有待交的作業 🎉"}</p>
         <button class="btn btn-primary" data-action="new-homework">＋ 新增作業</button>
       </div>`;
 
@@ -1352,8 +1440,10 @@ function renderHomework() {
       <div class="chips" role="group" aria-label="篩選">
         ${filterBtn("todo", "未完成", todo.length)}
         ${filterBtn("done", "已完成", done.length)}
+        ${filterBtn("ignored", "已忽略", ignored.length)}
         ${filterBtn("all", "全部")}
       </div>
+      <button class="btn btn-sm ${batch ? "btn-primary" : ""}" data-action="hw-batch-toggle">${batch ? "結束批次選取" : "批次選取"}</button>
       <span class="spacer"></span>
       <span class="filter-group">
         <label class="muted" for="hwCourse">科目</label>
@@ -1364,7 +1454,24 @@ function renderHomework() {
       </span>
     </div>
     ${body}
+    ${batch ? `
+      <div class="batch-bar" role="region" aria-label="批次操作">
+        <span class="batch-count">已選 <strong>${batch.size}</strong> 項</span>
+        <button class="btn btn-sm btn-primary" data-action="hw-batch" data-op="done" ${batch.size ? "" : "disabled"}>✓ 標記完成</button>
+        <button class="btn btn-sm" data-action="hw-batch" data-op="ignore" ${batch.size ? "" : "disabled"}>忽略</button>
+        <button class="btn btn-sm" data-action="hw-batch" data-op="reset" ${batch.size ? "" : "disabled"}>改回未完成</button>
+        <button class="btn btn-sm btn-quiet" data-action="hw-batch-toggle">取消</button>
+      </div>` : ""}
   `;
+}
+
+/** 批次改作業狀態：done 完成、ignore 忽略、reset 改回未完成 */
+function applyHomeworkBatch(ids, op) {
+  const state = op === "done" ? { done: true, ignored: false } : op === "ignore" ? { done: false, ignored: true } : { done: false, ignored: false };
+  const base = assignmentBase();
+  withBatch(() => ids.forEach(id => upsertItem("assignments", base, { id, ...state })));
+  const label = op === "done" ? "標記完成" : op === "ignore" ? "忽略" : "改回未完成";
+  toast(`已${label} ${ids.length} 項`);
 }
 
 function openHomeworkDialog(id = "") {
@@ -1392,6 +1499,10 @@ function openHomeworkDialog(id = "") {
   doneBtn.hidden = !a;
   doneBtn.textContent = a?.done ? "↺ 改回未完成" : "✓ 已完成";
   delete form.dataset.toggleDone;
+  const ignoreBtn = dlg.querySelector('[data-action="dialog-toggle-ignore"]');
+  ignoreBtn.hidden = !a || a.done;
+  ignoreBtn.textContent = a?.ignored ? "取消忽略" : "忽略";
+  delete form.dataset.toggleIgnore;
   dlg.showModal();
   (isCool ? form.note : form.title).focus();
 }
@@ -1402,9 +1513,12 @@ function saveHomework(form) {
   const toggleDone = form.dataset.toggleDone === "1";
   delete form.dataset.toggleDone;
   const done = toggleDone ? !existing?.done : (existing?.done || false);
+  const toggleIgnore = form.dataset.toggleIgnore === "1";
+  delete form.dataset.toggleIgnore;
+  const ignored = done ? false : toggleIgnore ? !existing?.ignored : (existing?.ignored || false);
 
   if (existing?.source === "cool") {
-    upsertItem("assignments", assignmentBase(), { id: existing.id, note: form.note.value.trim(), done });
+    upsertItem("assignments", assignmentBase(), { id: existing.id, note: form.note.value.trim(), done, ignored });
   } else {
     const title = form.title.value.trim();
     if (!title) { err.textContent = "請填寫作業名稱。"; return; }
@@ -1418,11 +1532,12 @@ function saveHomework(form) {
       due: date ? (time ? `${date}T${time}` : date) : "",
       url: form.url.value.trim(),
       note: form.note.value.trim(),
-      done
+      done,
+      ignored
     });
   }
   document.getElementById("homeworkDialog").close();
-  toast(toggleDone ? (done ? "完成！" : "已改回未完成") : existing ? "作業已更新" : "已新增作業");
+  toast(toggleDone ? (done ? "完成！" : "已改回未完成") : toggleIgnore ? (ignored ? "已忽略" : "已取消忽略") : existing ? "作業已更新" : "已新增作業");
   render();
 }
 
@@ -1443,10 +1558,137 @@ function renderSyncSettings() {
   setSyncStatus(sync.status, sync.message);
 }
 
+function fillSemesterSettings(form, semId = currentSemesterId()) {
+  form.currentSemester.innerHTML = semesters()
+    .map(x => `<option value="${esc(x.id)}" ${x.id === semId ? "selected" : ""}>${esc(x.id)}</option>`).join("");
+  form.semesterStart.value = semesterById(semId)?.start || "";
+  const sum = coursesOf(semId).filter(c => !c.archived);
+  const credits = sum.reduce((n, c) => n + (Number(c.credits) || 0), 0);
+  form.querySelector("#semesterSummary").textContent = `${semId}：${sum.length} 門課${credits ? `、共 ${credits} 學分` : ""}`;
+  form.querySelector("#newSemester").hidden = true;
+}
+
+function saveSemesterSettings(form) {
+  const list = semesters().map(x => ({ ...x }));
+  const target = list.find(x => x.id === form.currentSemester.value);
+  if (target && form.semesterStart.value) target.start = form.semesterStart.value;
+  local.settings.semesters = list;
+  local.settings.currentSemester = form.currentSemester.value;
+  local.settings.semesterStart = list[0].start;
+}
+
+function openNewSemester(form) {
+  const box = form.querySelector("#newSemester");
+  box.hidden = !box.hidden;
+  if (box.hidden) return;
+  const cur = currentSemesterId();
+  const m = cur.match(/^(\d+)-([12])$/);
+  form.newSemName.value = m ? (m[2] === "1" ? `${m[1]}-2` : `${Number(m[1]) + 1}-1`) : "";
+  form.newSemStart.value = "";
+  form.querySelector("#carryList").innerHTML = activeCourses().map(c => `
+    <label class="check"><input type="checkbox" name="carry" value="${esc(c.id)}" /><span class="course-tag" style="--c:${c.color}">${esc(c.name)}</span></label>`).join("")
+    || `<p class="hint">目前學期沒有科目。</p>`;
+  form.newSemName.focus();
+}
+
+function createSemester(form) {
+  const id = form.newSemName.value.trim();
+  const start = form.newSemStart.value;
+  if (!id || !start) { toast("請填寫學期名稱和第 1 週的星期一"); return; }
+  if (semesterById(id)) { toast("已經有這個學期了"); return; }
+  const carry = [...form.querySelectorAll('input[name="carry"]:checked')].map(x => courseById(x.value)).filter(Boolean);
+  withBatch(() => {
+    local.settings.semesters = [...semesters(), { id, start }];
+    local.settings.currentSemester = id;
+    for (const c of carry) {
+      upsertItem("courses", data.courses, {
+        id: uid("c"), name: c.name, color: c.color, credits: c.credits ?? null,
+        aliases: c.aliases || [], semester: id, archived: false
+      });
+    }
+  });
+  ui.progressSemester = id;
+  ui.progressCourse = "all";
+  fillSemesterSettings(form, id);
+  toast(`已切換到 ${id}${carry.length ? `，延用 ${carry.length} 門課` : ""}`);
+  render();
+}
+
+/* ----- 科目管理 ----- */
+
+let courseDraft = null; // { sem, rows: [...], deleted: Set }
+
+function courseHasRecords(id) {
+  return allProgress().some(x => x.course === id)
+    || allAssignments().some(x => x.course === id)
+    || allEvents().some(x => x.course === id)
+    || allSessions().some(x => x.course === id);
+}
+
+function openCourseManager(sem = currentSemesterId()) {
+  courseDraft = {
+    sem,
+    rows: allCourses().map(c => ({ ...c, aliases: (c.aliases || []).join(", ") })),
+    deleted: new Set()
+  };
+  const dlg = document.getElementById("courseDialog");
+  dlg.querySelector(".form-error").textContent = "";
+  renderCourseRows();
+  if (!dlg.open) dlg.showModal();
+}
+
+function renderCourseRows() {
+  const dlg = document.getElementById("courseDialog");
+  const { sem, rows } = courseDraft;
+  dlg.querySelector('[name="semester"]').innerHTML = semesters()
+    .map(x => `<option value="${esc(x.id)}" ${x.id === sem ? "selected" : ""}>${esc(x.id)}${x.id === currentSemesterId() ? "（本學期）" : ""}</option>`).join("");
+  const list = rows.filter(r => itemSemester(r) === sem);
+  const credits = list.filter(r => !r.archived).reduce((n, r) => n + (Number(r.credits) || 0), 0);
+  dlg.querySelector("#creditSum").textContent = `${list.filter(r => !r.archived).length} 門課 · ${credits} 學分`;
+  dlg.querySelector("#courseRows").innerHTML = list.length ? list.map(r => `
+    <div class="course-row ${r.archived ? "archived" : ""}" data-id="${esc(r.id)}">
+      <input class="color-input" type="color" value="${esc(r.color || "#2f5d50")}" data-field="color" aria-label="顏色" />
+      <input class="input" data-field="name" value="${esc(r.name || "")}" placeholder="科目名稱" aria-label="科目名稱" />
+      <input class="input credits" type="number" min="0" max="20" step="1" inputmode="numeric" data-field="credits" value="${r.credits ?? ""}" placeholder="學分" aria-label="學分" />
+      <input class="input" data-field="aliases" value="${esc(r.aliases || "")}" placeholder="COOL 課名關鍵字（可省略）" aria-label="NTU COOL 課名關鍵字" />
+      <button class="btn btn-sm" type="button" data-action="course-archive" data-id="${esc(r.id)}">${r.archived ? "取消封存" : "封存"}</button>
+      <button class="icon-btn sm" type="button" data-action="course-delete" data-id="${esc(r.id)}" aria-label="刪除" title="刪除">✕</button>
+    </div>`).join("") : `<p class="hint">這個學期還沒有科目。</p>`;
+}
+
+function saveCourses() {
+  const err = document.querySelector("#courseDialog .form-error");
+  const { rows, deleted } = courseDraft;
+  if (rows.some(r => !String(r.name || "").trim())) { err.textContent = "每門課都要有名稱（不要的科目可以刪除或封存）。"; return; }
+  const before = new Map(allCourses().map(c => [c.id, c]));
+  withBatch(() => {
+    for (const id of deleted) removeItem("courses", id);
+    for (const r of rows) {
+      const item = {
+        id: r.id,
+        name: String(r.name).trim(),
+        color: r.color,
+        credits: r.credits === "" || r.credits == null ? null : Number(r.credits),
+        aliases: String(r.aliases || "").split(/[,，]/).map(x => x.trim()).filter(Boolean),
+        semester: itemSemester(r),
+        archived: !!r.archived
+      };
+      const old = before.get(r.id);
+      const same = old && ["name", "color", "credits", "semester", "archived"].every(k => (old[k] ?? null) === (item[k] ?? null) || (k === "semester" && itemSemester(old) === item.semester))
+        && JSON.stringify(old.aliases || []) === JSON.stringify(item.aliases);
+      if (!same) upsertItem("courses", data.courses, item);
+    }
+  });
+  courseDraft = null;
+  document.getElementById("courseDialog").close();
+  toast("科目已更新");
+  render();
+}
+
 function openSettings() {
   const dlg = document.getElementById("settingsDialog");
   const form = dlg.querySelector("form");
-  form.semesterStart.value = local.settings.semesterStart || "";
+  fillSemesterSettings(form);
   renderSyncSettings();
   const [ev, pr, hw] = localCounts();
   dlg.querySelector("#localSummary").textContent =
@@ -1548,6 +1790,31 @@ document.addEventListener("click", e => {
     case "sync-now": pullSync().then(() => toast(sync.status === "error" ? `同步失敗：${sync.message}` : "已同步")); break;
 
     case "progress-filter": ui.progressCourse = t.dataset.course; render(); window.scrollTo({ top: 0 }); break;
+    case "open-courses": openCourseManager(); break;
+    case "toggle-new-semester": openNewSemester(t.closest("form")); break;
+    case "create-semester": createSemester(t.closest("form")); break;
+    case "course-add-row": {
+      const used = new Set(courseDraft.rows.filter(r => itemSemester(r) === courseDraft.sem).map(r => r.color));
+      courseDraft.rows.push({ id: uid("c"), name: "", color: COURSE_PALETTE.find(c => !used.has(c)) || COURSE_PALETTE[0], credits: null, aliases: "", semester: courseDraft.sem, archived: false });
+      renderCourseRows();
+      document.querySelector("#courseRows .course-row:last-child [data-field=name]")?.focus();
+      break;
+    }
+    case "course-archive": {
+      const r = courseDraft.rows.find(x => x.id === id);
+      if (r) { r.archived = !r.archived; renderCourseRows(); }
+      break;
+    }
+    case "course-delete": {
+      const r = courseDraft.rows.find(x => x.id === id);
+      if (!r) break;
+      if (courseHasRecords(id)) { toast("這科已經有紀錄，刪除會讓紀錄找不到科目。請改用「封存」。"); break; }
+      courseDraft.rows = courseDraft.rows.filter(x => x.id !== id);
+      courseDraft.deleted.add(id);
+      renderCourseRows();
+      break;
+    }
+    case "progress-semester": ui.progressSemester = t.dataset.sem; ui.progressCourse = "all"; render(); break;
 
     case "timer-start": {
       const course = document.getElementById("timerCourse")?.value;
@@ -1584,10 +1851,41 @@ document.addEventListener("click", e => {
     case "toggle-homework": {
       const a = allAssignments().find(x => x.id === id);
       if (a) {
-        upsertItem("assignments", assignmentBase(), { id, done: !a.done });
+        upsertItem("assignments", assignmentBase(), { id, done: !a.done, ignored: false });
         toast(a.done ? "已標記為未完成" : "完成！");
         render();
       }
+      break;
+    }
+    case "hw-ignore": {
+      const a = allAssignments().find(x => x.id === id);
+      if (a) {
+        upsertItem("assignments", assignmentBase(), { id, ignored: !a.ignored, done: false });
+        toast(a.ignored ? "已取消忽略" : "已忽略，可以在「已忽略」找到");
+        render();
+      }
+      break;
+    }
+    case "hw-batch-toggle": ui.hwSelected = ui.hwSelected ? null : new Set(); render(); break;
+    case "hw-select-group": {
+      const ids = ui.hwGroups?.[t.dataset.group] || [];
+      const all = ids.every(x => ui.hwSelected.has(x));
+      ids.forEach(x => (all ? ui.hwSelected.delete(x) : ui.hwSelected.add(x)));
+      render();
+      break;
+    }
+    case "hw-batch": {
+      const ids = [...ui.hwSelected];
+      if (!ids.length) break;
+      applyHomeworkBatch(ids, t.dataset.op);
+      ui.hwSelected = new Set();
+      render();
+      break;
+    }
+    case "dialog-toggle-ignore": {
+      const form = t.closest("form");
+      form.dataset.toggleIgnore = "1";
+      form.requestSubmit();
       break;
     }
     case "dialog-toggle-done": {
@@ -1630,8 +1928,9 @@ document.addEventListener("submit", e => {
   else if (kind === "progress") saveProgress(form);
   else if (kind === "homework") saveHomework(form);
   else if (kind === "session") saveSession(form);
+  else if (kind === "courses") saveCourses();
   else if (kind === "settings") {
-    local.settings.semesterStart = form.semesterStart.value;
+    saveSemesterSettings(form);
     saveLocal();
     form.closest("dialog").close();
     toast("設定已儲存");
@@ -1639,8 +1938,27 @@ document.addEventListener("submit", e => {
   }
 });
 
+document.addEventListener("input", e => {
+  const field = e.target.dataset.field;
+  const row = e.target.closest(".course-row");
+  if (!field || !row || !courseDraft) return;
+  const r = courseDraft.rows.find(x => x.id === row.dataset.id);
+  if (r) r[field] = e.target.value;
+  if (field === "credits") {
+    const list = courseDraft.rows.filter(x => itemSemester(x) === courseDraft.sem && !x.archived);
+    document.getElementById("creditSum").textContent = `${list.length} 門課 · ${list.reduce((n, x) => n + (Number(x.credits) || 0), 0)} 學分`;
+  }
+});
+
 document.addEventListener("change", e => {
   if (e.target.dataset.change === "hw-course") { ui.hwCourse = e.target.value; render(); }
+  if (e.target.classList.contains("hw-select") && ui.hwSelected) {
+    if (e.target.checked) ui.hwSelected.add(e.target.dataset.id);
+    else ui.hwSelected.delete(e.target.dataset.id);
+    render();
+  }
+  if (e.target.dataset.change === "settings-sem") fillSemesterSettings(e.target.form, e.target.value);
+  if (e.target.dataset.change === "course-sem") { courseDraft.sem = e.target.value; renderCourseRows(); }
   if (e.target.id === "importFile") {
     const file = e.target.files[0];
     if (!file) return;
@@ -1662,7 +1980,7 @@ document.querySelectorAll("dialog").forEach(dlg => {
   dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
 });
 
-window.addEventListener("hashchange", () => { closeMobileSidebar(); render(); window.scrollTo({ top: 0 }); });
+window.addEventListener("hashchange", () => { closeMobileSidebar(); ui.hwSelected = null; render(); window.scrollTo({ top: 0 }); });
 
 // 每分鐘更新一次「現在時間」線與倒數
 setInterval(() => {

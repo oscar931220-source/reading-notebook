@@ -1,10 +1,10 @@
 [
-  { "id": "mechanics",   "name": "工程力學",   "color": "#2f5d50", "aliases": ["Engineering Mechanics"] },
-  { "id": "thermo",      "name": "熱力學",     "color": "#8c2f39", "aliases": ["Thermodynamics"] },
-  { "id": "fluid",       "name": "流體力學",   "color": "#2f5f8a", "aliases": ["Fluid Mechanics"] },
-  { "id": "math3",       "name": "工數三（B）", "color": "#9a5a12", "aliases": ["工程數學三", "工程數學（三）"] },
-  { "id": "numerical",   "name": "數值方法",   "color": "#6b4f8a", "aliases": ["Numerical Methods"] },
-  { "id": "math1",       "name": "工數一（A）", "color": "#3f6e2f", "aliases": ["工程數學一", "工程數學（一）"] },
-  { "id": "reliability", "name": "可靠度工程", "color": "#7a4a2a", "aliases": ["Reliability Engineering"] },
-  { "id": "logic",       "name": "邏輯電路",   "color": "#1f6e74", "aliases": ["Logic Circuits", "Logic Design"] }
+  {"id": "mechanics", "name": "工程力學", "color": "#2f5d50", "aliases": ["Engineering Mechanics"], "semester": "115-1", "credits": null},
+  {"id": "thermo", "name": "熱力學", "color": "#8c2f39", "aliases": ["Thermodynamics"], "semester": "115-1", "credits": null},
+  {"id": "fluid", "name": "流體力學", "color": "#2f5f8a", "aliases": ["Fluid Mechanics"], "semester": "115-1", "credits": null},
+  {"id": "math3", "name": "工數三（B）", "color": "#9a5a12", "aliases": ["工程數學三", "工程數學（三）"], "semester": "115-1", "credits": null},
+  {"id": "numerical", "name": "數值方法", "color": "#6b4f8a", "aliases": ["Numerical Methods"], "semester": "115-1", "credits": null},
+  {"id": "math1", "name": "工數一（A）", "color": "#3f6e2f", "aliases": ["工程數學一", "工程數學（一）"], "semester": "115-1", "credits": null},
+  {"id": "reliability", "name": "可靠度工程", "color": "#7a4a2a", "aliases": ["Reliability Engineering"], "semester": "115-1", "credits": null},
+  {"id": "logic", "name": "邏輯電路", "color": "#1f6e74", "aliases": ["Logic Circuits", "Logic Design"], "semester": "115-1", "credits": null}
 ]

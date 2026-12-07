@@ -678,6 +678,8 @@ select.input { width: auto; min-width: 0; }
   max-width: calc(100% - 32px);
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast[popover] { inset: auto; top: auto; right: auto; left: 50%; bottom: 28px; margin: 0; border: 0; overflow: visible; }
+@media (max-width: 720px) { .toast[popover] { bottom: 28px; } }
 
 
 /* ---------- Shared panels ---------- */
@@ -1016,6 +1018,88 @@ html.sidebar-collapsed .sync-dot { position: absolute; top: 9px; right: 14px; }
 @media (max-width: 900px) {
   .timer-grid { grid-template-columns: 1fr; gap: 20px; }
   .timer-left { padding-right: 0; border-right: 0; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+}
+
+
+/* ---------- 作業：忽略與批次 ---------- */
+.btn-quiet { border-color: transparent; background: transparent; color: var(--muted); }
+.btn-quiet:hover { background: var(--surface-2); color: var(--ink); border-color: var(--line); }
+.hw-item.ignored .hw-title { color: var(--muted); }
+.hw-item.ignored .hw-due .left { color: var(--muted); font-weight: 400; }
+.hw-item.selected { background: var(--accent-soft); }
+.hw-select { width: 20px; height: 20px; margin-top: 3px; accent-color: var(--accent); cursor: pointer; }
+.hw-group h2 .btn-sm { margin-left: 6px; letter-spacing: 0; }
+
+.batch-bar {
+  position: sticky;
+  bottom: 16px;
+  z-index: 15;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: var(--shadow-lg);
+}
+.batch-count { margin-right: auto; font-size: 14px; }
+.batch-bar .btn { background: transparent; color: var(--paper); border-color: color-mix(in srgb, var(--paper) 35%, transparent); }
+.batch-bar .btn:hover { background: color-mix(in srgb, var(--paper) 12%, transparent); }
+.batch-bar .btn-primary { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+.batch-bar .btn-primary:hover { background: color-mix(in srgb, var(--paper) 88%, var(--ink)); }
+.batch-bar .btn:disabled { opacity: .4; }
+
+/* ---------- 學期與科目管理 ---------- */
+.sem-chips { margin: 0 0 16px; }
+.new-sem {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.carry-list { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.carry-list .check { margin: 0; }
+
+.modal-wide { width: min(860px, calc(100% - 24px)); }
+.course-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; font-size: 14px; }
+.course-head,
+.course-row {
+  display: grid;
+  grid-template-columns: 40px minmax(120px, 1.2fr) 70px minmax(120px, 1fr) 84px 32px;
+  gap: 8px;
+  align-items: center;
+}
+.course-head { font-size: 12px; color: var(--muted); padding: 0 0 4px; }
+.course-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.course-row .input { min-height: 36px; padding: 5px 10px; }
+.course-row.archived { opacity: .5; }
+.course-row .btn { width: 100%; padding: 0 6px; }
+.color-input {
+  width: 36px;
+  height: 36px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+@media (max-width: 720px) {
+  .course-head { display: none; }
+  .course-row {
+    grid-template-columns: 40px 1fr 64px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .course-row [data-field="aliases"] { grid-column: 1 / -1; }
+  .course-row .btn { width: auto; }
+  .course-row .btn,
+  .course-row .icon-btn { justify-self: start; }
 }
 
 /* ---------- Responsive ---------- */

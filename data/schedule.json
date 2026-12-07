@@ -1,13 +1,13 @@
 [
-  { "id": "class-mon-mechanics",   "day": 1, "start": "13:20", "end": "16:20", "title": "工程力學",   "course": "mechanics",   "kind": "class" },
-  { "id": "class-tue-thermo-1",    "day": 2, "start": "10:20", "end": "12:10", "title": "熱力學",     "course": "thermo",      "kind": "class" },
-  { "id": "class-tue-thermo-2",    "day": 2, "start": "16:30", "end": "17:20", "title": "熱力學",     "course": "thermo",      "kind": "class" },
-  { "id": "class-wed-fluid",       "day": 3, "start": "09:10", "end": "12:10", "title": "流體力學",   "course": "fluid",       "kind": "class" },
-  { "id": "class-wed-math3",       "day": 3, "start": "13:20", "end": "14:10", "title": "工數三（B）", "course": "math3",       "kind": "class" },
-  { "id": "class-wed-numerical",   "day": 3, "start": "14:20", "end": "16:20", "title": "數值方法",   "course": "numerical",   "kind": "class" },
-  { "id": "class-thu-math3",       "day": 4, "start": "10:20", "end": "12:10", "title": "工數三（B）", "course": "math3",       "kind": "class" },
-  { "id": "class-thu-math1",       "day": 4, "start": "14:20", "end": "17:20", "title": "工數一（A）", "course": "math1",       "kind": "class" },
-  { "id": "class-fri-reliability", "day": 5, "start": "09:10", "end": "12:10", "title": "可靠度工程", "course": "reliability", "kind": "class" },
-  { "id": "class-fri-numerical",   "day": 5, "start": "13:20", "end": "14:10", "title": "數值方法",   "course": "numerical",   "kind": "class" },
-  { "id": "class-fri-logic",       "day": 5, "start": "14:20", "end": "17:20", "title": "邏輯電路",   "course": "logic",       "kind": "class" }
+  {"id": "class-mon-mechanics", "day": 1, "start": "13:20", "end": "16:20", "title": "工程力學", "course": "mechanics", "kind": "class", "semester": "115-1"},
+  {"id": "class-tue-thermo-1", "day": 2, "start": "10:20", "end": "12:10", "title": "熱力學", "course": "thermo", "kind": "class", "semester": "115-1"},
+  {"id": "class-tue-thermo-2", "day": 2, "start": "16:30", "end": "17:20", "title": "熱力學", "course": "thermo", "kind": "class", "semester": "115-1"},
+  {"id": "class-wed-fluid", "day": 3, "start": "09:10", "end": "12:10", "title": "流體力學", "course": "fluid", "kind": "class", "semester": "115-1"},
+  {"id": "class-wed-math3", "day": 3, "start": "13:20", "end": "14:10", "title": "工數三（B）", "course": "math3", "kind": "class", "semester": "115-1"},
+  {"id": "class-wed-numerical", "day": 3, "start": "14:20", "end": "16:20", "title": "數值方法", "course": "numerical", "kind": "class", "semester": "115-1"},
+  {"id": "class-thu-math3", "day": 4, "start": "10:20", "end": "12:10", "title": "工數三（B）", "course": "math3", "kind": "class", "semester": "115-1"},
+  {"id": "class-thu-math1", "day": 4, "start": "14:20", "end": "17:20", "title": "工數一（A）", "course": "math1", "kind": "class", "semester": "115-1"},
+  {"id": "class-fri-reliability", "day": 5, "start": "09:10", "end": "12:10", "title": "可靠度工程", "course": "reliability", "kind": "class", "semester": "115-1"},
+  {"id": "class-fri-numerical", "day": 5, "start": "13:20", "end": "14:10", "title": "數值方法", "course": "numerical", "kind": "class", "semester": "115-1"},
+  {"id": "class-fri-logic", "day": 5, "start": "14:20", "end": "17:20", "title": "邏輯電路", "course": "logic", "kind": "class", "semester": "115-1"}
 ]

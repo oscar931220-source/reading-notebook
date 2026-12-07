@@ -4,8 +4,9 @@
 
 ## 檔案
 - `index.html`、`styles.css`、`app.js`：網站本體
-- `data/courses.json`：科目（`id`、`name`、`color`、`aliases`）。`aliases` 用來對應 NTU COOL 的課名
-- `data/schedule.json`：每週固定課表。`day` 1=週一 … 7=週日；`start`/`end` 為 `HH:MM`；`course` 為科目 id
+- `data/courses.json`：科目（`id`、`name`、`color`、`aliases`、`semester`、`credits`）。`aliases` 用來對應 NTU COOL 的課名。使用者也能在網站「設定 → 科目管理」新增／改名／改色／封存科目，這些改動存在 `data/overlay.json` 的 `courses`；要找某科的 id，兩邊都要看
+- 學期：`overlay.json` 的 `settings.semesters`（`id`、`start`＝第 1 週星期一）與 `settings.currentSemester`。沒有學期欄位的資料視為 `115-1`。記讀書進度時用目前學期、沒封存的科目 id
+- `data/schedule.json`：每週固定課表。`day` 1=週一 … 7=週日；`start`/`end` 為 `HH:MM`；`course` 為科目 id；`semester` 為學期（只在該學期期間出現）
 - `data/progress.json`：上課進度紀錄（陣列，見下方格式）
 - `data/assignments.json`：寫進 repo 的手動作業
 - `data/cool.json`：由 GitHub Actions（`.github/workflows/sync-cool.yml`）自動產生，**不要手動改**。`assignments` 是作業，`events` 是 COOL 行事曆上的其他事件（`exam: true` 為考試）
