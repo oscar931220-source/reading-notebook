@@ -22,7 +22,7 @@
 建立權杖：
 1. 打開 https://github.com/settings/personal-access-tokens/new
 2. Repository access 選 **Only select repositories**，只勾 `reading-notebook`
-3. Repository permissions → **Contents** 選 **Read and write**
+3. Permissions 按 **＋ Add permissions** → 勾選 **Contents** → 把它的權限從 Read-only 改成 **Read and write**
 4. Generate token，複製 `github_pat_` 開頭的字串貼到網站設定
 
 權杖只存在該裝置的瀏覽器，請只在自己的裝置上設定。沒設定時，變更只存在那台裝置。
