@@ -6,5 +6,6 @@
   {"id": "numerical", "name": "數值方法", "color": "#6b4f8a", "aliases": ["Numerical Methods"], "semester": "115-1", "credits": null},
   {"id": "math1", "name": "工數一（A）", "color": "#3f6e2f", "aliases": ["工程數學一", "工程數學（一）"], "semester": "115-1", "credits": null},
   {"id": "reliability", "name": "可靠度工程", "color": "#7a4a2a", "aliases": ["Reliability Engineering"], "semester": "115-1", "credits": null},
-  {"id": "logic", "name": "邏輯電路", "color": "#1f6e74", "aliases": ["Logic Circuits", "Logic Design"], "semester": "115-1", "credits": null}
+  {"id": "logic", "name": "邏輯電路", "color": "#1f6e74", "aliases": ["Logic Circuits", "Logic Design"], "semester": "115-1", "credits": null},
+  {"id": "lab", "name": "實驗室", "color": "#4a5a8c", "aliases": ["研究", "Lab"], "semester": "115-1", "credits": null}
 ]
