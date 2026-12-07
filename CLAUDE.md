@@ -8,7 +8,12 @@
 - `data/schedule.json`：每週固定課表。`day` 1=週一 … 7=週日；`start`/`end` 為 `HH:MM`；`course` 為科目 id
 - `data/progress.json`：上課進度紀錄（陣列，見下方格式）
 - `data/assignments.json`：寫進 repo 的手動作業
-- `data/cool.json`：由 GitHub Actions（`.github/workflows/sync-cool.yml`）自動產生，**不要手動改**
+- `data/cool.json`：由 GitHub Actions（`.github/workflows/sync-cool.yml`）自動產生，**不要手動改**。`assignments` 是作業，`events` 是 COOL 行事曆上的其他事件（`exam: true` 為考試）
+- `data/overlay.json`：使用者在網頁上的新增／修改／刪除（跨裝置同步），由網站透過 GitHub API 寫入，**不要手動改**。格式同下方「本機資料」
+- 考試：自己新增的考試是 `schedule.json` 或 overlay 裡 `kind: "exam"`、有 `date` 的事件
+
+## push 之前
+網站和 GitHub Actions 都會直接 commit 到 `main`（`overlay.json`、`cool.json`），push 前先 `git pull --rebase origin main`。
 
 ## 使用者說「幫我記到讀書進度」時
 在 `data/progress.json` 的陣列裡加一筆：

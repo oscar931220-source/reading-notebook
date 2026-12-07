@@ -40,4 +40,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/cool.json
           git commit -m "同步 NTU COOL 作業"
+          # 網頁同步可能剛寫過 data/overlay.json，先接上最新版再推
+          git pull --rebase origin main
           git push

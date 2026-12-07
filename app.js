@@ -87,7 +87,15 @@ function loadLocal() {
   catch { return normalizeLocal({}); }
 }
 
-function saveLocal() { localStorage.setItem(LOCAL_KEY, JSON.stringify(local)); }
+function saveLocal() {
+  localStorage.setItem(LOCAL_KEY, JSON.stringify(local));
+  if (syncEnabled()) {
+    sync.meta.dirty = true;
+    saveSyncMeta();
+    setSyncStatus("pending");
+    schedulePush();
+  }
+}
 
 function uid(prefix) { return `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`; }
 
@@ -117,7 +125,8 @@ function removeItem(name, id) {
   const col = local[name];
   const i = col.added.findIndex(a => a.id === id);
   if (i >= 0) col.added.splice(i, 1);
-  else if (!col.removed.includes(id)) col.removed.push(id);
+  // 一律記下刪除，跨裝置合併時才不會被另一台裝置的舊資料加回來
+  if (!col.removed.includes(id)) col.removed.push(id);
   delete col.patch[id];
   saveLocal();
 }
@@ -126,6 +135,20 @@ const coolBase = () => (data.cool.assignments || []).map(a => ({ ...a, source: "
 const assignmentBase = () => [...data.assignments.map(a => ({ source: "manual", ...a })), ...coolBase()];
 
 const allEvents = () => merged("events", data.schedule);
+
+/** NTU COOL 行事曆上的非作業事件（考試、停課…），唯讀 */
+const coolEventItems = () => (data.cool.events || []).map(e => ({
+  id: e.id,
+  title: e.title,
+  courseName: e.courseName,
+  date: e.start.slice(0, 10),
+  start: e.allDay ? "" : e.start.slice(11, 16),
+  end: e.allDay || !e.end ? "" : (e.end.slice(0, 10) === e.start.slice(0, 10) ? e.end.slice(11, 16) : "23:59"),
+  allDay: !!e.allDay,
+  kind: e.exam ? "exam" : "cool",
+  url: e.url || "",
+  source: "cool"
+}));
 const allProgress = () => merged("progress", data.progress);
 const allAssignments = () => merged("assignments", assignmentBase());
 
@@ -146,6 +169,254 @@ async function loadData() {
       data.loadError = "有資料檔讀不到。若是直接雙擊打開 index.html，請改用 GitHub Pages 網址或本機伺服器開啟。";
     }
   }));
+}
+
+/* ===================== 跨裝置同步（GitHub） ===================== */
+/*
+  設定 GitHub 權杖後，在網頁上的新增／修改會寫進 repo 的 data/overlay.json，
+  其他裝置打開網站時會讀到同一份。沒設定時只存在這台裝置的 localStorage。
+*/
+
+const SYNC_CFG_KEY = "study-planner-sync";
+const SYNC_META_KEY = "study-planner-sync-meta";
+const OVERLAY_PATH = "data/overlay.json";
+
+function loadJSON(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
+
+const sync = {
+  cfg: loadJSON(SYNC_CFG_KEY),                              // { token, owner, repo, branch }
+  meta: loadJSON(SYNC_META_KEY) || { sha: null, dirty: false },
+  status: "off",
+  message: "",
+  timer: null,
+  busy: false,
+  again: false
+};
+
+function syncEnabled() { return !!(sync.cfg && sync.cfg.token && sync.cfg.owner && sync.cfg.repo); }
+function saveSyncMeta() { localStorage.setItem(SYNC_META_KEY, JSON.stringify(sync.meta)); }
+
+function guessRepo() {
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/i);
+  const repo = location.pathname.split("/").filter(Boolean)[0];
+  return m && repo ? `${m[1]}/${repo}` : "";
+}
+
+const SYNC_TEXT = {
+  off: "只存在這台裝置",
+  loading: "同步中…",
+  pending: "等待儲存…",
+  saving: "儲存中…",
+  ok: "已同步",
+  error: "同步失敗"
+};
+
+function setSyncStatus(status, message = "") {
+  sync.status = status;
+  sync.message = message;
+  const el = document.getElementById("syncStatus");
+  if (el) {
+    el.dataset.state = status;
+    el.querySelector(".nav-label").textContent = SYNC_TEXT[status];
+    el.title = message ? `${SYNC_TEXT[status]}：${message}` : SYNC_TEXT[status];
+  }
+  const text = document.getElementById("syncStatusText");
+  if (text) text.textContent = message ? `${SYNC_TEXT[status]}：${message}` : SYNC_TEXT[status];
+}
+
+async function ghApi(path, options = {}) {
+  const { owner, repo, token } = sync.cfg;
+  return fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}${path}`, {
+    cache: "no-store",
+    ...options,
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(options.body ? { "Content-Type": "application/json" } : {})
+    }
+  });
+}
+
+async function httpError(res) {
+  let detail = "";
+  try { detail = (await res.json()).message || ""; } catch { /* ignore */ }
+  const msg =
+    res.status === 401 ? "權杖無效或已過期" :
+    res.status === 403 ? "權杖沒有寫入這個 repo 的權限" :
+    res.status === 404 ? "找不到 repo，或權杖沒有這個 repo 的權限" :
+    `GitHub 回應 ${res.status}${detail ? `（${detail}）` : ""}`;
+  const err = new Error(msg);
+  err.status = res.status;
+  return err;
+}
+
+function b64encode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function b64decode(b64) {
+  const bin = atob(b64.replace(/\s/g, ""));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+
+async function fetchRemoteOverlay() {
+  const ref = encodeURIComponent(sync.cfg.branch || "main");
+  const res = await ghApi(`/contents/${OVERLAY_PATH}?ref=${ref}`);
+  if (res.status === 404) {
+    // 檔案還不存在（第一次同步）；但要先確認 repo 本身讀得到
+    const repoRes = await ghApi("");
+    if (!repoRes.ok) throw await httpError(repoRes);
+    return { sha: null, data: null };
+  }
+  if (!res.ok) throw await httpError(res);
+  const json = await res.json();
+  return { sha: json.sha, data: normalizeLocal(JSON.parse(b64decode(json.content))) };
+}
+
+/** 合併兩份本機資料；b 的修改優先，刪除取聯集 */
+function mergeOverlays(a, b) {
+  a = normalizeLocal(structuredClone(a));
+  b = normalizeLocal(structuredClone(b));
+  const out = normalizeLocal({ settings: { ...a.settings, ...b.settings } });
+  for (const key of COLLECTIONS) {
+    const removed = [...new Set([...a[key].removed, ...b[key].removed])];
+    const gone = new Set(removed);
+    const added = new Map();
+    for (const item of [...a[key].added, ...b[key].added]) added.set(item.id, { ...(added.get(item.id) || {}), ...item });
+    const patch = { ...a[key].patch };
+    for (const [id, p] of Object.entries(b[key].patch)) patch[id] = { ...(patch[id] || {}), ...p };
+    out[key] = {
+      added: [...added.values()].filter(x => !gone.has(x.id)),
+      patch: Object.fromEntries(Object.entries(patch).filter(([id]) => !gone.has(id))),
+      removed
+    };
+  }
+  return out;
+}
+
+function storeLocalOnly() { localStorage.setItem(LOCAL_KEY, JSON.stringify(local)); }
+
+function rerenderIfIdle(before) {
+  if (JSON.stringify(local) !== before && !document.querySelector("dialog[open]")) render();
+}
+
+async function pullSync() {
+  if (!syncEnabled() || sync.busy) return;
+  sync.busy = true;
+  setSyncStatus("loading");
+  const before = JSON.stringify(local);
+  let needPush = false;
+  try {
+    const remote = await fetchRemoteOverlay();
+    sync.meta.sha = remote.sha;
+    if (sync.meta.dirty) {
+      // 這台裝置有還沒存上去的變更：和雲端合併後再存
+      const mergedData = remote.data ? mergeOverlays(remote.data, local) : local;
+      local = mergedData;
+      if (remote.data && JSON.stringify(mergedData) === JSON.stringify(remote.data)) sync.meta.dirty = false;
+      else needPush = true;
+    } else if (remote.data) {
+      local = remote.data;
+    }
+    saveSyncMeta();
+    storeLocalOnly();
+    setSyncStatus(needPush ? "pending" : "ok");
+  } catch (err) {
+    setSyncStatus("error", err.message);
+  } finally {
+    sync.busy = false;
+  }
+  rerenderIfIdle(before);
+  if (needPush) await pushSync();
+}
+
+async function pushSync() {
+  if (!syncEnabled()) return;
+  if (sync.busy) { sync.again = true; return; }
+  sync.busy = true;
+  setSyncStatus("saving");
+  const before = JSON.stringify(local);
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const body = {
+        message: "更新讀書手帳資料（網頁）",
+        content: b64encode(JSON.stringify(local, null, 2) + "\n"),
+        branch: sync.cfg.branch || "main"
+      };
+      if (sync.meta.sha) body.sha = sync.meta.sha;
+      const res = await ghApi(`/contents/${OVERLAY_PATH}`, { method: "PUT", body: JSON.stringify(body) });
+      if (res.ok) {
+        const json = await res.json();
+        sync.meta = { sha: json.content.sha, dirty: false };
+        saveSyncMeta();
+        setSyncStatus("ok");
+        return;
+      }
+      if (res.status === 409 || res.status === 422) {
+        // 別台裝置剛存過：抓最新版合併後再試
+        const remote = await fetchRemoteOverlay();
+        if (remote.data) local = mergeOverlays(remote.data, local);
+        sync.meta.sha = remote.sha;
+        saveSyncMeta();
+        storeLocalOnly();
+        continue;
+      }
+      throw await httpError(res);
+    }
+    throw new Error("和其他裝置的變更衝突，請稍後按「立即同步」");
+  } catch (err) {
+    setSyncStatus("error", err.message);
+  } finally {
+    sync.busy = false;
+    rerenderIfIdle(before);
+    if (sync.again) { sync.again = false; schedulePush(); }
+  }
+}
+
+function schedulePush() {
+  clearTimeout(sync.timer);
+  sync.timer = setTimeout(pushSync, 1200);
+}
+
+async function connectSync(form) {
+  const token = form.syncToken.value.trim();
+  const [owner, repo] = form.syncRepo.value.trim().replace(/^https?:\/\/github\.com\//, "").split("/");
+  if (!token || !owner || !repo) { toast("請填寫權杖和 repo（帳號/名稱）"); return; }
+  sync.cfg = { token, owner, repo, branch: "main" };
+  setSyncStatus("loading");
+  try {
+    const res = await ghApi("");
+    if (!res.ok) throw await httpError(res);
+    const info = await res.json();
+    sync.cfg.branch = info.default_branch || "main";
+  } catch (err) {
+    sync.cfg = null;
+    setSyncStatus("off");
+    toast(`連線失敗：${err.message}`);
+    return;
+  }
+  localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(sync.cfg));
+  // 第一次連線：把這台裝置原本的資料一起合併上去
+  sync.meta = { sha: null, dirty: true };
+  saveSyncMeta();
+  form.syncToken.value = "";
+  renderSyncSettings();
+  await pullSync();
+  renderSyncSettings();
+  toast(sync.status === "error" ? `同步失敗：${sync.message}` : "已連線，開始跨裝置同步");
+}
+
+function disconnectSync() {
+  localStorage.removeItem(SYNC_CFG_KEY);
+  localStorage.removeItem(SYNC_META_KEY);
+  sync.cfg = null;
+  sync.meta = { sha: null, dirty: false };
+  setSyncStatus("off");
+  renderSyncSettings();
+  toast("已中斷同步，資料保留在這台裝置");
 }
 
 /* ===================== Courses ===================== */
@@ -214,16 +485,141 @@ function notice() {
 /* ===================== Router ===================== */
 
 function route() {
-  const name = (location.hash.replace(/^#\/?/, "").split("/")[0]) || "calendar";
-  return ["calendar", "progress", "homework"].includes(name) ? name : "calendar";
+  const name = (location.hash.replace(/^#\/?/, "").split("/")[0]) || "today";
+  return ["today", "calendar", "progress", "homework"].includes(name) ? name : "today";
 }
 
 function render() {
   const r = route();
   document.querySelectorAll(".nav a").forEach(a => a.classList.toggle("active", a.dataset.route === r));
-  if (r === "calendar") renderCalendar();
+  if (r === "today") renderToday();
+  else if (r === "calendar") renderCalendar();
   else if (r === "progress") renderProgress();
   else renderHomework();
+}
+
+/* ===================== Today ===================== */
+
+function renderToday() {
+  const now = new Date();
+  const ds = todayStr();
+  const dow = isoDow(ds);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const h = now.getHours();
+  const greet = h < 5 ? "夜深了" : h < 11 ? "早安" : h < 14 ? "午安" : h < 18 ? "下午好" : "晚安";
+  const wn = weekNo(now);
+
+  // 今天的課與行程
+  const todays = [
+    ...allEvents().filter(ev => (ev.date ? ev.date === ds : Number(ev.day) === dow)),
+    ...coolEventItems().filter(ev => ev.date === ds)
+  ];
+  const allDay = todays.filter(ev => ev.allDay || !ev.start);
+  const timed = todays.filter(ev => !ev.allDay && ev.start).sort((a, b) => toMin(a.start) - toMin(b.start));
+  let nextMarked = false;
+  const rows = timed.map(ev => {
+    const s = toMin(ev.start);
+    const e = ev.end ? toMin(ev.end) : s + 60;
+    const c = resolveCourse(ev);
+    let state = "";
+    let badge = "";
+    if (e <= nowMin) state = "past";
+    else if (s <= nowMin) { state = "now"; badge = `<span class="sched-badge now">進行中</span>`; }
+    else if (!nextMarked) { nextMarked = true; state = "next"; badge = `<span class="sched-badge">下一個 · ${s - nowMin >= 60 ? `${Math.floor((s - nowMin) / 60)} 小時後` : `${s - nowMin} 分鐘後`}</span>`; }
+    const isCool = ev.source === "cool";
+    return `
+      <li class="sched-item ${state} ${ev.kind === "exam" ? "exam" : ""}" style="--c:${c ? c.color : ev.kind === "exam" ? "var(--wine)" : "var(--gold)"}">
+        <span class="sched-time">${esc(ev.start)}<small>${esc(ev.end || "")}</small></span>
+        <button class="sched-main" data-action="${isCool ? "open-cool-event" : "edit-event"}" data-id="${esc(ev.id)}" data-date="${ds}">
+          <span class="sched-title">${ev.kind === "exam" ? "📝 " : ""}${esc(ev.title)}</span>
+          ${ev.location ? `<span class="sched-loc">${esc(ev.location)}</span>` : ""}
+        </button>
+        ${badge}
+      </li>`;
+  }).join("");
+
+  const schedPanel = `
+    <section class="panel">
+      <div class="section-head">
+        <h2>今天的行程</h2>
+        <a class="text-link" href="#/calendar">看整週 →</a>
+      </div>
+      ${allDay.length ? `<div class="chips allday-chips">${allDay.map(ev => `<span class="chip-static ${ev.kind === "exam" ? "exam" : ""}">${ev.kind === "exam" ? "📝 " : ""}${esc(ev.title)}</span>`).join("")}</div>` : ""}
+      ${timed.length ? `<ul class="sched-list">${rows}</ul>` : `
+        <div class="empty small-empty">
+          <p>今天沒有排課。</p>
+          <button class="btn btn-sm" data-action="new-event">＋ 新增行程</button>
+        </div>`}
+    </section>`;
+
+  // 作業
+  const todo = allAssignments().filter(a => !a.done && a.due);
+  const dueMs = a => new Date(a.due.length > 10 ? a.due : `${a.due}T23:59:59`).getTime();
+  const tomorrow = fmtDate(addDays(now, 1));
+  const overdue = todo.filter(a => dueMs(a) < now.getTime());
+  const soon = todo
+    .filter(a => dueMs(a) >= now.getTime() && a.due.slice(0, 10) <= fmtDate(addDays(now, 2)))
+    .sort((a, b) => a.due.localeCompare(b.due));
+  const hwRow = a => {
+    const info = dueInfo(a);
+    const url = safeUrl(a.url);
+    return `
+      <li class="mini-hw">
+        <button class="hw-check" data-action="toggle-homework" data-id="${esc(a.id)}" aria-pressed="false" aria-label="標記為完成">✓</button>
+        <span class="mini-hw-main">
+          <span class="hw-title">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(a.title)} ↗</a>` : esc(a.title)}</span>
+          <span class="hw-meta">${courseTag(a)}</span>
+        </span>
+        <span class="hw-due ${info.cls}"><span class="left">${esc(a.due.slice(0, 10) === ds ? info.left : a.due.slice(0, 10) === tomorrow ? `明天${a.due.length > 10 ? ` ${a.due.slice(11, 16)}` : ""}` : info.left)}</span></span>
+      </li>`;
+  };
+  const hwPanel = `
+    <section class="panel">
+      <div class="section-head">
+        <h2>快到期的作業</h2>
+        <a class="text-link" href="#/homework">全部作業 →</a>
+      </div>
+      ${overdue.length ? `<a class="overdue-alert" href="#/homework">⚠ 有 ${overdue.length} 項作業已逾期，記得處理或打勾</a>` : ""}
+      ${soon.length ? `<ul class="mini-hw-list">${soon.map(hwRow).join("")}</ul>` : `<p class="hint">這三天沒有作業要交 🎉</p>`}
+    </section>`;
+
+  // 考試
+  const examPanel = `<section class="panel">${examSection(4)}</section>`;
+
+  // 各科停點
+  const entries = allProgress().sort((a, b) => b.date.localeCompare(a.date));
+  const latest = data.courses.map(c => ({ c, e: entries.find(x => resolveCourse(x)?.id === c.id) })).filter(x => x.e);
+  const progPanel = `
+    <section class="panel">
+      <div class="section-head">
+        <h2>各科上次上到哪</h2>
+        <a class="text-link" href="#/progress">讀書進度 →</a>
+      </div>
+      ${latest.length ? `<ul class="prog-list">${latest.map(({ c, e }) => `
+        <li>
+          <button class="prog-item" style="--c:${c.color}" data-action="goto-progress" data-course="${esc(c.id)}">
+            <span class="prog-head">${courseTag(e)}<span class="prog-date">${mdDow(e.date)}</span></span>
+            <span class="prog-title">${esc(e.title || e.content.split("\n")[0])}</span>
+            ${e.next ? `<span class="prog-next">下次：${esc(e.next)}</span>` : ""}
+          </button>
+        </li>`).join("")}</ul>` : `<p class="hint">還沒有上課紀錄。把上課內容傳給 Claude，說「幫我記到讀書進度」就可以。</p>`}
+    </section>`;
+
+  app.innerHTML = `
+    ${notice()}
+    <div class="page-head">
+      <div>
+        <p class="eyebrow">${now.getFullYear()}/${mdDow(ds)}${wn ? ` · 第 ${wn} 週` : ""}</p>
+        <h1 class="display">${greet}</h1>
+      </div>
+    </div>
+    <div class="today-grid">
+      ${schedPanel}
+      ${hwPanel}
+      ${examPanel}
+      ${progPanel}
+    </div>
+  `;
 }
 
 /* ===================== Calendar ===================== */
@@ -260,29 +656,36 @@ function renderCalendar() {
   const minTop = HOUR_START * 60;
   const maxBottom = HOUR_END * 60;
   const events = allEvents();
+  const coolEvents = coolEventItems();
   const assignments = allAssignments();
   const wn = weekNo(ws);
+  const allDayCells = [];
   const thisWeek = fmtDate(ws) === fmtDate(mondayOf(new Date()));
 
   const columns = days.map((d, i) => {
     const ds = fmtDate(d);
     const items = [];
 
-    events
-      .filter(ev => (ev.date ? ev.date === ds : Number(ev.day) === i + 1))
+    const allDay = [];
+
+    [...events.filter(ev => (ev.date ? ev.date === ds : Number(ev.day) === i + 1)), ...coolEvents.filter(ev => ev.date === ds)]
       .forEach(ev => {
+        if (ev.allDay || !ev.start) { allDay.push({ type: "event", ev }); return; }
         const s = Math.max(minTop, toMin(ev.start));
-        const e = Math.min(maxBottom, Math.max(s + 20, toMin(ev.end)));
+        const e = Math.min(maxBottom, Math.max(s + 30, toMin(ev.end || fromMin(toMin(ev.start) + 60))));
         if (s < maxBottom) items.push({ type: "event", ev, s, e });
       });
 
     assignments
       .filter(a => a.due && a.due.slice(0, 10) === ds)
       .forEach(a => {
-        const t = a.due.length > 10 ? toMin(a.due.slice(11, 16)) : 23 * 60 + 59;
+        if (a.due.length <= 10) { allDay.push({ type: "due", a }); return; }
+        const t = toMin(a.due.slice(11, 16));
         const s = Math.min(Math.max(minTop, t - 30), maxBottom - 30);
         items.push({ type: "due", a, s, e: s + 30 });
       });
+
+    allDayCells.push(`<div class="cal-allday-cell">${allDay.map(it => calChip(it, ds)).join("")}</div>`);
 
     layoutLanes(items);
 
@@ -300,10 +703,14 @@ function renderCalendar() {
       const ev = it.ev;
       const c = resolveCourse(ev);
       const minutes = it.e - it.s;
+      const isExam = ev.kind === "exam";
+      const isCool = ev.source === "cool";
+      const cls = isExam ? "exam" : isCool ? "plain cool" : c ? "" : "plain";
       return `
-        <button class="cal-event ${c ? "" : "plain"}" style="${pos};${c ? `--c:${c.color}` : ""}"
-          data-action="edit-event" data-id="${esc(ev.id)}" data-date="${ds}">
-          <span class="ev-title">${esc(ev.title)}</span>
+        <button class="cal-event ${cls}" style="${pos};${c && !isCool ? `--c:${c.color}` : ""}"
+          data-action="${isCool ? "open-cool-event" : "edit-event"}" data-id="${esc(ev.id)}" data-date="${ds}"
+          title="${esc(`${ev.title}${isCool && ev.courseName ? `（${ev.courseName}）` : ""}`)}">
+          <span class="ev-title">${isExam ? "📝 " : ""}${esc(ev.title)}</span>
           ${minutes >= 45 ? `<span class="ev-time">${esc(ev.start)}–${esc(ev.end)}</span>` : ""}
           ${minutes >= 75 && ev.location ? `<span class="ev-loc">${esc(ev.location)}</span>` : ""}
         </button>`;
@@ -351,6 +758,7 @@ function renderCalendar() {
     <div class="cal-scroll">
       <div class="cal" style="--hours:${hours};--hour-px:${HOUR_PX}px">
         <div class="cal-head"><div></div>${heads}</div>
+        ${allDayCells.some(cell => cell.includes("cal-chip")) ? `<div class="cal-allday"><div class="cal-allday-label">整天</div>${allDayCells.join("")}</div>` : ""}
         <div class="cal-body">
           <div class="cal-times">${times}</div>
           ${columns}
@@ -361,12 +769,25 @@ function renderCalendar() {
     <div class="legend">
       ${usedCourses.map(c => `<span><i style="--c:${c.color}"></i>${esc(c.name)}</span>`).join("")}
       <span><i class="plain"></i>其他行程</span>
+      <span><i class="exam"></i>考試</span>
       <span><i class="due"></i>作業截止</span>
     </div>
   `;
 }
 
-function openEventDialog({ id = "", date = todayStr(), start = "09:00", end = "10:00" } = {}) {
+/** 「整天」那一列的小標籤 */
+function calChip(it, ds) {
+  if (it.type === "due") {
+    const a = it.a;
+    return `<button class="cal-chip due ${a.done ? "done" : ""}" data-action="goto-homework" title="${esc(`截止：${a.title}`)}">⏰ ${esc(a.title)}</button>`;
+  }
+  const ev = it.ev;
+  const isCool = ev.source === "cool";
+  const cls = ev.kind === "exam" ? "exam" : "plain";
+  return `<button class="cal-chip ${cls}" data-action="${isCool ? "open-cool-event" : "edit-event"}" data-id="${esc(ev.id)}" data-date="${ds}" title="${esc(ev.title)}">${ev.kind === "exam" ? "📝 " : ""}${esc(ev.title)}</button>`;
+}
+
+function openEventDialog({ id = "", date = todayStr(), start = "09:00", end = "10:00", kind = "" } = {}) {
   const dlg = document.getElementById("eventDialog");
   const form = dlg.querySelector("form");
   form.reset();
@@ -380,10 +801,11 @@ function openEventDialog({ id = "", date = todayStr(), start = "09:00", end = "1
   form.start.value = ev?.start || start;
   form.end.value = ev?.end || end;
   form.weekly.checked = ev ? !ev.date : false;
+  form.kind.value = (ev ? ev.kind : kind) === "exam" ? "exam" : "";
   form.location.value = ev?.location || "";
   form.note.value = ev?.note || "";
 
-  dlg.querySelector("#eventDialogTitle").textContent = ev ? "修改行程" : "新增行程";
+  dlg.querySelector("#eventDialogTitle").textContent = ev ? (ev.kind === "exam" ? "修改考試" : "修改行程") : (kind === "exam" ? "新增考試" : "新增行程");
   dlg.querySelector('[data-action="delete-event"]').hidden = !ev;
   dlg.showModal();
   form.title.focus();
@@ -398,7 +820,8 @@ function saveEvent(form) {
   if (!title || !date || !start || !end) { err.textContent = "請填寫名稱、日期與時間。"; return; }
   if (toMin(end) <= toMin(start)) { err.textContent = "結束時間要晚於開始時間。"; return; }
 
-  const weekly = form.weekly.checked;
+  const isExam = form.kind.value === "exam";
+  const weekly = form.weekly.checked && !isExam; // 考試是單次事件
   const item = {
     id: form.id.value || uid("ev"),
     title,
@@ -407,7 +830,7 @@ function saveEvent(form) {
     end,
     location: form.location.value.trim(),
     note: form.note.value.trim(),
-    kind: form.course.value ? "class" : "other",
+    kind: isExam ? "exam" : form.course.value ? "class" : "other",
     day: weekly ? isoDow(date) : null,
     date: weekly ? null : date
   };
@@ -545,6 +968,53 @@ function saveProgress(form) {
   render();
 }
 
+/* ===================== Exams ===================== */
+
+function daysUntil(date) { return Math.round((parseDate(date) - parseDate(todayStr())) / 86400000); }
+
+/** 今天以後的考試：自己新增的（類型＝考試）＋ NTU COOL 行事曆上的考試 */
+function upcomingExams() {
+  const today = todayStr();
+  const mine = allEvents()
+    .filter(e => e.kind === "exam" && e.date)
+    .map(e => ({ id: e.id, title: e.title, course: e.course, date: e.date, start: e.start, source: "local" }));
+  const cool = coolEventItems()
+    .filter(e => e.kind === "exam")
+    .map(e => ({ id: e.id, title: e.title, courseName: e.courseName, date: e.date, start: e.start, url: e.url, source: "cool" }));
+  return [...mine, ...cool]
+    .filter(e => e.date >= today)
+    .sort((a, b) => `${a.date}${a.start || ""}`.localeCompare(`${b.date}${b.start || ""}`));
+}
+
+function examCard(ex) {
+  const d = daysUntil(ex.date);
+  const c = resolveCourse(ex);
+  const urgent = d <= 7 ? "urgent" : "";
+  return `
+    <button class="exam-card ${urgent}" style="--c:${c ? c.color : "var(--wine)"}"
+      data-action="${ex.source === "cool" ? "open-cool-event" : "edit-event"}" data-id="${esc(ex.id)}" data-date="${ex.date}">
+      <span class="exam-days">${d === 0 ? "<strong>今天</strong>" : `<strong>${d}</strong><small>天</small>`}</span>
+      <span class="exam-info">
+        <span class="exam-title">${esc(ex.title)}</span>
+        <span class="exam-meta">${courseTag(ex)}<span>${mdDow(ex.date)}${ex.start ? ` ${esc(ex.start)}` : ""}</span></span>
+      </span>
+    </button>`;
+}
+
+function examSection(limit = 6) {
+  const exams = upcomingExams().slice(0, limit);
+  return `
+    <section class="exam-section">
+      <div class="section-head">
+        <h2>考試倒數</h2>
+        <button class="btn btn-sm" data-action="new-exam">＋ 新增考試</button>
+      </div>
+      ${exams.length
+        ? `<div class="exam-grid">${exams.map(examCard).join("")}</div>`
+        : `<p class="hint">還沒有考試。NTU COOL 行事曆上的考試會自動出現，也可以自己新增。</p>`}
+    </section>`;
+}
+
 /* ===================== Homework ===================== */
 
 function dueInfo(a) {
@@ -640,6 +1110,7 @@ function renderHomework() {
       </div>
       <button class="btn btn-primary" data-action="new-homework">＋ 新增作業</button>
     </div>
+    ${examSection()}
     <div class="toolbar">
       <div class="chips" role="group" aria-label="篩選">
         ${filterBtn("todo", "未完成", todo.length)}
@@ -724,13 +1195,25 @@ function localCounts() {
   return COLLECTIONS.map(k => local[k].added.length + Object.keys(local[k].patch).length + local[k].removed.length);
 }
 
+function renderSyncSettings() {
+  const dlg = document.getElementById("settingsDialog");
+  const on = syncEnabled();
+  dlg.querySelector("#syncSetup").hidden = on;
+  dlg.querySelector("#syncConnected").hidden = !on;
+  dlg.querySelector('[data-action="clear-local"]').hidden = on;
+  if (on) dlg.querySelector("#syncRepoName").textContent = `${sync.cfg.owner}/${sync.cfg.repo}`;
+  else if (!dlg.querySelector("#s-repo").value) dlg.querySelector("#s-repo").value = guessRepo();
+  setSyncStatus(sync.status, sync.message);
+}
+
 function openSettings() {
   const dlg = document.getElementById("settingsDialog");
   const form = dlg.querySelector("form");
   form.semesterStart.value = local.settings.semesterStart || "";
+  renderSyncSettings();
   const [ev, pr, hw] = localCounts();
   dlg.querySelector("#localSummary").textContent =
-    ev + pr + hw ? `目前本機有：行程 ${ev} 項、上課紀錄 ${pr} 項、作業 ${hw} 項變更。` : "目前沒有本機變更。";
+    ev + pr + hw ? `目前在網頁上做過的變更：行程 ${ev} 項、上課紀錄 ${pr} 項、作業 ${hw} 項。` : "目前沒有在網頁上做過變更。";
   dlg.showModal();
 }
 
@@ -811,6 +1294,21 @@ document.addEventListener("click", e => {
       break;
     }
     case "goto-homework": location.hash = "#/homework"; break;
+    case "goto-progress": ui.progressCourse = t.dataset.course || "all"; location.hash = "#/progress"; break;
+    case "new-exam": openEventDialog({ kind: "exam", date: todayStr() }); break;
+    case "open-cool-event": {
+      const ev = coolEventItems().find(x => x.id === id);
+      const url = ev && safeUrl(ev.url);
+      if (url) window.open(url, "_blank", "noopener");
+      else if (ev) toast(`${ev.title}${ev.courseName ? `（${ev.courseName}）` : ""}・來自 NTU COOL`);
+      break;
+    }
+
+    case "connect-sync": connectSync(t.closest("form")); break;
+    case "disconnect-sync":
+      if (confirm("確定中斷跨裝置同步嗎？這台裝置的資料會保留，但之後的變更不會再同步。")) disconnectSync();
+      break;
+    case "sync-now": pullSync().then(() => toast(sync.status === "error" ? `同步失敗：${sync.message}` : "已同步")); break;
 
     case "progress-filter": ui.progressCourse = t.dataset.course; render(); window.scrollTo({ top: 0 }); break;
     case "new-progress": openProgressDialog(); break;
@@ -858,7 +1356,7 @@ document.addEventListener("click", e => {
 
     case "export-local": exportLocal(); break;
     case "clear-local":
-      if (confirm("確定清除這台裝置上新增或修改的所有資料嗎？（repo 裡的資料不受影響）")) {
+      if (!syncEnabled() && confirm("確定清除這台裝置上新增或修改的所有資料嗎？（repo 裡的資料不受影響）")) {
         local = normalizeLocal({ settings: local.settings });
         saveLocal();
         t.closest("dialog").close();
@@ -894,7 +1392,7 @@ document.addEventListener("change", e => {
     file.text().then(text => {
       const parsed = JSON.parse(text);
       delete parsed.exportedAt;
-      local = normalizeLocal(parsed);
+      local = syncEnabled() ? mergeOverlays(local, normalizeLocal(parsed)) : normalizeLocal(parsed);
       saveLocal();
       document.getElementById("settingsDialog").close();
       toast("匯入完成");
@@ -916,4 +1414,19 @@ setInterval(() => {
   if (!document.querySelector("dialog[open]") && route() !== "progress") render();
 }, 60000);
 
-loadData().then(render);
+// 跨裝置同步：回到這個分頁、或每兩分鐘，抓一次其他裝置的變更
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && !sync.meta.dirty) pullSync();
+});
+setInterval(() => {
+  if (document.visibilityState === "visible" && !sync.meta.dirty) pullSync();
+}, 120000);
+window.addEventListener("beforeunload", e => {
+  if (syncEnabled() && sync.meta.dirty) { e.preventDefault(); e.returnValue = ""; }
+});
+
+setSyncStatus(syncEnabled() ? "loading" : "off");
+loadData().then(() => {
+  render();
+  if (syncEnabled()) pullSync();
+});

@@ -22,6 +22,8 @@ const ICS_URL = (process.env.COOL_ICS_URL || "").trim();
 const KEEP_DAYS = Number(process.env.COOL_KEEP_DAYS || 30);
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data", "cool.json");
 const cutoff = Date.now() - KEEP_DAYS * 86400000;
+// 標題符合這些字就當成考試
+const EXAM_RE = /(期中|期末|小|段)考|考試|測驗|\bexam\b|midterm|final exam|\bfinals?\b(?! project)|quiz/i;
 
 /** 把時間轉成台灣時間字串 YYYY-MM-DDTHH:MM（網頁以這個格式顯示） */
 function toTaipei(date) {
@@ -93,11 +95,36 @@ async function fromIcs() {
 
   const events = parseIcs(text);
   const assignments = [];
+  const calendarEvents = [];
   for (const ev of events) {
     const uid = ev.UID?.value || "";
-    // Canvas 的作業 UID 長得像 event-assignment-123456；其他是一般行事曆事件，略過
+    // Canvas 的作業 UID 長得像 event-assignment-123456；一般行事曆事件是 event-calendar-event-123
     const idMatch = uid.match(/assignment-(?:override-)?(\d+)/);
-    if (!idMatch) continue;
+    if (!idMatch) {
+      const evMatch = uid.match(/calendar-event-(\d+)/);
+      if (!evMatch) continue;
+      const start = icsDue(ev.DTSTART);
+      const end = icsDue(ev.DTEND);
+      if (!start.due) continue;
+      if ((end.time || start.time) && (end.time || start.time) < cutoff) continue;
+      let evTitle = unescapeIcs(ev.SUMMARY?.value || "（未命名事件）").trim();
+      let evCourse = "";
+      const m2 = evTitle.match(/^(.*?)\s*\[([^\]]+)\]\s*$/);
+      if (m2) { evTitle = m2[1]; evCourse = m2[2]; }
+      const allDay = start.due.length === 10;
+      calendarEvents.push({
+        id: `cool-ev-${evMatch[1]}`,
+        title: evTitle,
+        courseName: evCourse,
+        start: start.due,
+        // 整天事件的 DTEND 是隔天 00:00，不需要
+        end: allDay ? "" : end.due,
+        allDay,
+        exam: EXAM_RE.test(evTitle),
+        url: unescapeIcs(ev.URL?.value || "")
+      });
+      continue;
+    }
 
     const { due, time } = icsDue(ev.DTSTART || ev.DTEND);
     if (time && time < cutoff) continue;
@@ -122,8 +149,8 @@ async function fromIcs() {
       url
     });
   }
-  console.log(`行事曆訂閱：共 ${events.length} 個事件，其中 ${assignments.length} 項是作業`);
-  return assignments;
+  console.log(`行事曆訂閱：共 ${events.length} 個事件，其中 ${assignments.length} 項作業、${calendarEvents.length} 個其他事件（${calendarEvents.filter(e => e.exam).length} 個考試）`);
+  return { assignments, events: calendarEvents };
 }
 
 /* ===================== 方式二：Canvas API（需要 token） ===================== */
@@ -181,7 +208,7 @@ async function fromApi() {
     }
     console.log(`  ${courseName}：${kept} 項作業`);
   }
-  return assignments;
+  return { assignments, events: [] };
 }
 
 /* ===================== 主程式 ===================== */
@@ -192,21 +219,25 @@ async function main() {
     return;
   }
 
-  const assignments = ICS_URL ? await fromIcs() : await fromApi();
-  // 同一項作業可能因為不同分組出現多次，依 id 去重
-  const unique = [...new Map(assignments.map(a => [a.id, a])).values()];
+  const result = ICS_URL ? await fromIcs() : await fromApi();
+  // 同一項可能因為不同分組出現多次，依 id 去重
+  const unique = [...new Map(result.assignments.map(a => [a.id, a])).values()];
   unique.sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.id.localeCompare(b.id));
+  const events = [...new Map(result.events.map(e => [e.id, e])).values()];
+  events.sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
 
-  // 作業內容沒變就不改檔，避免每次都產生 commit
+  // 內容沒變就不改檔，避免每次都產生 commit
   let previous = null;
   try { previous = JSON.parse(await readFile(OUT, "utf8")); } catch { /* first run */ }
-  if (previous && JSON.stringify(previous.assignments) === JSON.stringify(unique)) {
-    console.log("作業沒有變化，不更新檔案。");
+  if (previous
+    && JSON.stringify(previous.assignments) === JSON.stringify(unique)
+    && JSON.stringify(previous.events || []) === JSON.stringify(events)) {
+    console.log("作業和行事曆都沒有變化，不更新檔案。");
     return;
   }
 
-  await writeFile(OUT, JSON.stringify({ syncedAt: new Date().toISOString(), assignments: unique }, null, 2) + "\n");
-  console.log(`已寫入 ${unique.length} 項作業到 data/cool.json`);
+  await writeFile(OUT, JSON.stringify({ syncedAt: new Date().toISOString(), assignments: unique, events }, null, 2) + "\n");
+  console.log(`已寫入 ${unique.length} 項作業、${events.length} 個行事曆事件到 data/cool.json`);
 }
 
 main().catch(err => {
