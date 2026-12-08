@@ -1,5 +1,5 @@
 {
-  "syncedAt": "2026-12-07T02:05:52.641Z",
+  "syncedAt": "2026-12-08T07:45:05.067Z",
   "assignments": [
     {
       "id": "cool-405632",
@@ -98,6 +98,14 @@
       "url": "https://cool.ntu.edu.tw/courses/65286/assignments/429586"
     },
     {
+      "id": "cool-435792",
+      "title": "期中考",
+      "courseName": "可靠度工程 (ESOE5158)",
+      "courseId": 65207,
+      "due": "2026-11-27",
+      "url": "https://cool.ntu.edu.tw/courses/65207/assignments/435792"
+    },
+    {
       "id": "cool-430063",
       "title": "Rebuttal for proposal",
       "courseName": "可靠度工程 (ESOE5158)",
@@ -146,6 +154,22 @@
       "url": "https://cool.ntu.edu.tw/courses/66269/assignments/433916"
     },
     {
+      "id": "cool-435778",
+      "title": "期中進度查核",
+      "courseName": "可靠度工程 (ESOE5158)",
+      "courseId": 65207,
+      "due": "2026-12-04",
+      "url": "https://cool.ntu.edu.tw/courses/65207/assignments/435778"
+    },
+    {
+      "id": "cool-405627",
+      "title": "Classwork 10",
+      "courseName": "熱力學 (ESOE5159)",
+      "courseId": 64488,
+      "due": "2026-12-08T18:00",
+      "url": "https://cool.ntu.edu.tw/courses/64488/assignments/405627"
+    },
+    {
       "id": "cool-413691",
       "title": "HW8",
       "courseName": "工程數學一 (ESOE2021)",
@@ -160,6 +184,14 @@
       "courseId": 65286,
       "due": "2026-12-10",
       "url": "https://cool.ntu.edu.tw/courses/65286/assignments/434471"
+    },
+    {
+      "id": "cool-405638",
+      "title": "Homework 2",
+      "courseName": "熱力學 (ESOE5159)",
+      "courseId": 64488,
+      "due": "2026-12-15T10:00",
+      "url": "https://cool.ntu.edu.tw/courses/64488/assignments/405638"
     },
     {
       "id": "cool-413692",
@@ -193,5 +225,6 @@
       "due": "2026-12-18T14:20",
       "url": "https://cool.ntu.edu.tw/courses/64033/assignments/433752"
     }
-  ]
+  ],
+  "events": []
 }
