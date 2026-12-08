@@ -1,5 +1,5 @@
 {
-  "syncedAt": "2026-12-08T07:45:05.067Z",
+  "syncedAt": "2026-12-08T21:56:32.637Z",
   "assignments": [
     {
       "id": "cool-405632",
@@ -216,6 +216,14 @@
       "courseId": 65286,
       "due": "2026-12-16T12:10",
       "url": "https://cool.ntu.edu.tw/courses/65286/assignments/414769"
+    },
+    {
+      "id": "cool-436010",
+      "title": "Homework 12",
+      "courseName": "流體力學 (ESOE2006)",
+      "courseId": 65286,
+      "due": "2026-12-17",
+      "url": "https://cool.ntu.edu.tw/courses/65286/assignments/436010"
     },
     {
       "id": "cool-433752",
