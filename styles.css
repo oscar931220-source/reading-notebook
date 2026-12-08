@@ -1156,3 +1156,84 @@ html.sidebar-collapsed .sync-dot { position: absolute; top: 9px; right: 14px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+/* ---------- Google Calendar & Gemini AI ---------- */
+.cal-event.gcal {
+  background: color-mix(in srgb, #2b6cb0 10%, var(--surface));
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, #2b6cb0 35%, transparent);
+  border-left: 4px solid #2b6cb0;
+}
+.cal-chip.gcal {
+  background: color-mix(in srgb, #2b6cb0 12%, var(--surface));
+  color: var(--ink);
+  border-color: color-mix(in srgb, #2b6cb0 40%, transparent);
+}
+.legend i.gcal {
+  background: color-mix(in srgb, #2b6cb0 20%, var(--surface));
+  border: 1px solid #2b6cb0;
+}
+@media (prefers-color-scheme: dark) {
+  .cal-event.gcal {
+    background: color-mix(in srgb, #63a4e8 16%, var(--surface));
+    border-color: color-mix(in srgb, #63a4e8 40%, transparent);
+    border-left-color: #63a4e8;
+  }
+  .cal-chip.gcal {
+    background: color-mix(in srgb, #63a4e8 18%, var(--surface));
+    border-color: color-mix(in srgb, #63a4e8 45%, transparent);
+  }
+  .legend i.gcal {
+    background: color-mix(in srgb, #63a4e8 22%, var(--surface));
+    border-color: #63a4e8;
+  }
+}
+
+.ai-box {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+}
+.ai-box > summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--accent);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ai-box > summary::-webkit-details-marker { display: none; }
+.ai-box > summary::after {
+  content: "展開";
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.ai-box[open] > summary::after { content: "收起"; }
+.ai-box-body {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.ai-file-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ai-file-info { margin: 0; }
+.ai-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ai-status {
+  margin: 8px 0 0;
+  min-height: 1em;
+}
+.ai-status.error { color: var(--wine); }

@@ -25,6 +25,7 @@ const data = {
   progress: [],
   assignments: [],
   cool: { syncedAt: null, assignments: [] },
+  gcal: { syncedAt: null, events: [] },
   loadError: ""
 };
 
@@ -160,6 +161,21 @@ const coolEventItems = () => (data.cool.events || []).map(e => ({
   url: e.url || "",
   source: "cool"
 }));
+
+/** Google 日曆同步過來的行程，唯讀 */
+const gcalEventItems = () => (data.gcal.events || []).map(e => ({
+  id: e.id,
+  title: e.title,
+  date: e.start.slice(0, 10),
+  start: e.allDay ? "" : e.start.slice(11, 16),
+  end: e.allDay || !e.end ? "" : (e.end.slice(0, 10) === e.start.slice(0, 10) ? e.end.slice(11, 16) : "23:59"),
+  allDay: !!e.allDay,
+  location: e.location || "",
+  note: e.note || "",
+  kind: e.exam ? "exam" : "gcal",
+  url: e.url || "",
+  source: "gcal"
+}));
 const allProgress = () => merged("progress", data.progress);
 const allSessions = () => merged("sessions", []);
 const allAssignments = () => merged("assignments", assignmentBase());
@@ -170,15 +186,19 @@ async function loadData() {
     schedule: "data/schedule.json",
     progress: "data/progress.json",
     assignments: "data/assignments.json",
-    cool: "data/cool.json"
+    cool: "data/cool.json",
+    gcal: "data/gcal.json"
   };
+  const optional = new Set(["gcal"]);
   await Promise.all(Object.entries(files).map(async ([key, path]) => {
     try {
       const res = await fetch(path, { cache: "no-store" });
       if (!res.ok) throw new Error(res.status);
       data[key] = await res.json();
     } catch {
-      data.loadError = "有資料檔讀不到。若是直接雙擊打開 index.html，請改用 GitHub Pages 網址或本機伺服器開啟。";
+      if (!optional.has(key)) {
+        data.loadError = "有資料檔讀不到。若是直接雙擊打開 index.html，請改用 GitHub Pages 網址或本機伺服器開啟。";
+      }
     }
   }));
 }
@@ -573,7 +593,8 @@ function renderToday() {
   // 今天的課與行程
   const todays = [
     ...allEvents().filter(ev => occursOn(ev, ds)),
-    ...coolEventItems().filter(ev => ev.date === ds)
+    ...coolEventItems().filter(ev => ev.date === ds),
+    ...gcalEventItems().filter(ev => ev.date === ds)
   ];
   const allDay = todays.filter(ev => ev.allDay || !ev.start);
   const timed = todays.filter(ev => !ev.allDay && ev.start).sort((a, b) => toMin(a.start) - toMin(b.start));
@@ -588,10 +609,13 @@ function renderToday() {
     else if (s <= nowMin) { state = "now"; badge = `<span class="sched-badge now">進行中</span>`; }
     else if (!nextMarked) { nextMarked = true; state = "next"; badge = `<span class="sched-badge">下一個 · ${s - nowMin >= 60 ? `${Math.floor((s - nowMin) / 60)} 小時後` : `${s - nowMin} 分鐘後`}</span>`; }
     const isCool = ev.source === "cool";
+    const isGcal = ev.source === "gcal";
+    const act = isCool ? "open-cool-event" : isGcal ? "open-gcal-event" : "edit-event";
+    const col = c ? c.color : ev.kind === "exam" ? "var(--wine)" : isGcal ? "#2b6cb0" : "var(--gold)";
     return `
-      <li class="sched-item ${state} ${ev.kind === "exam" ? "exam" : ""}" style="--c:${c ? c.color : ev.kind === "exam" ? "var(--wine)" : "var(--gold)"}">
+      <li class="sched-item ${state} ${ev.kind === "exam" ? "exam" : ""}" style="--c:${col}">
         <span class="sched-time">${esc(ev.start)}<small>${esc(ev.end || "")}</small></span>
-        <button class="sched-main" data-action="${isCool ? "open-cool-event" : "edit-event"}" data-id="${esc(ev.id)}" data-date="${ds}">
+        <button class="sched-main" data-action="${act}" data-id="${esc(ev.id)}" data-date="${ds}">
           <span class="sched-title">${ev.kind === "exam" ? "📝 " : ""}${esc(ev.title)}</span>
           ${ev.location ? `<span class="sched-loc">${esc(ev.location)}</span>` : ""}
         </button>
@@ -663,7 +687,7 @@ function renderToday() {
             <span class="prog-title">${esc(e.title || e.content.split("\n")[0])}</span>
             ${e.next ? `<span class="prog-next">下次：${esc(e.next)}</span>` : ""}
           </button>
-        </li>`).join("")}</ul>` : `<p class="hint">還沒有上課紀錄。把上課內容傳給 Claude，說「幫我記到讀書進度」就可以。</p>`}
+        </li>`).join("")}</ul>` : `<p class="hint">還沒有上課紀錄。到「讀書進度」點「✨ Gemini 記進度」，上傳照片或貼上筆記就能自動整理。</p>`}
     </section>`;
 
   app.innerHTML = `
@@ -718,6 +742,7 @@ function renderCalendar() {
   const maxBottom = HOUR_END * 60;
   const events = allEvents();
   const coolEvents = coolEventItems();
+  const gcalEvents = gcalEventItems();
   const assignments = allAssignments();
   const wn = weekNo(ws);
   const allDayCells = [];
@@ -729,7 +754,7 @@ function renderCalendar() {
 
     const allDay = [];
 
-    [...events.filter(ev => occursOn(ev, ds)), ...coolEvents.filter(ev => ev.date === ds)]
+    [...events.filter(ev => occursOn(ev, ds)), ...coolEvents.filter(ev => ev.date === ds), ...gcalEvents.filter(ev => ev.date === ds)]
       .forEach(ev => {
         if (ev.allDay || !ev.start) { allDay.push({ type: "event", ev }); return; }
         const s = Math.max(minTop, toMin(ev.start));
@@ -766,11 +791,14 @@ function renderCalendar() {
       const minutes = it.e - it.s;
       const isExam = ev.kind === "exam";
       const isCool = ev.source === "cool";
-      const cls = isExam ? "exam" : isCool ? "plain cool" : c ? "" : "plain";
+      const isGcal = ev.source === "gcal";
+      const cls = isExam ? "exam" : isGcal ? "plain gcal" : isCool ? "plain cool" : c ? "" : "plain";
+      const act = isCool ? "open-cool-event" : isGcal ? "open-gcal-event" : "edit-event";
+      const tip = `${ev.title}${isCool && ev.courseName ? `（${ev.courseName}）` : isGcal ? "（Google 日曆）" : ""}`;
       return `
-        <button class="cal-event ${cls}" style="${pos};${c && !isCool ? `--c:${c.color}` : ""}"
-          data-action="${isCool ? "open-cool-event" : "edit-event"}" data-id="${esc(ev.id)}" data-date="${ds}"
-          title="${esc(`${ev.title}${isCool && ev.courseName ? `（${ev.courseName}）` : ""}`)}">
+        <button class="cal-event ${cls}" style="${pos};${c && !isCool && !isGcal ? `--c:${c.color}` : ""}"
+          data-action="${act}" data-id="${esc(ev.id)}" data-date="${ds}"
+          title="${esc(tip)}">
           <span class="ev-title">${isExam ? "📝 " : ""}${esc(ev.title)}</span>
           ${minutes >= 45 ? `<span class="ev-time">${esc(ev.start)}–${esc(ev.end)}</span>` : ""}
           ${minutes >= 75 && ev.location ? `<span class="ev-loc">${esc(ev.location)}</span>` : ""}
@@ -831,6 +859,7 @@ function renderCalendar() {
     <div class="legend">
       ${usedCourses.map(c => `<span><i style="--c:${c.color}"></i>${esc(c.name)}</span>`).join("")}
       <span><i class="plain"></i>其他行程</span>
+      <span><i class="gcal"></i>Google 日曆</span>
       <span><i class="exam"></i>考試</span>
       <span><i class="due"></i>作業截止</span>
     </div>
@@ -845,8 +874,10 @@ function calChip(it, ds) {
   }
   const ev = it.ev;
   const isCool = ev.source === "cool";
-  const cls = ev.kind === "exam" ? "exam" : "plain";
-  return `<button class="cal-chip ${cls}" data-action="${isCool ? "open-cool-event" : "edit-event"}" data-id="${esc(ev.id)}" data-date="${ds}" title="${esc(ev.title)}">${ev.kind === "exam" ? "📝 " : ""}${esc(ev.title)}</button>`;
+  const isGcal = ev.source === "gcal";
+  const cls = ev.kind === "exam" ? "exam" : isGcal ? "plain gcal" : "plain";
+  const act = isCool ? "open-cool-event" : isGcal ? "open-gcal-event" : "edit-event";
+  return `<button class="cal-chip ${cls}" data-action="${act}" data-id="${esc(ev.id)}" data-date="${ds}" title="${esc(ev.title)}">${ev.kind === "exam" ? "📝 " : ""}${esc(ev.title)}</button>`;
 }
 
 function openEventDialog({ id = "", date = todayStr(), start = "09:00", end = "10:00", kind = "" } = {}) {
@@ -1226,13 +1257,16 @@ function renderProgress() {
         <h1 class="display">讀書進度</h1>
         <p class="subtitle">每週上課教了什麼，一科一科記下來。</p>
       </div>
-      <button class="btn btn-primary" data-action="new-progress">＋ 新增上課紀錄</button>
+      <div class="btn-row">
+        <button class="btn" data-action="new-progress-ai">✨ Gemini 記進度</button>
+        <button class="btn btn-primary" data-action="new-progress">＋ 新增上課紀錄</button>
+      </div>
     </div>
     ${renderTimerPanel()}
     ${semPicker}
     <div class="tip">
       <span class="tip-icon" aria-hidden="true">💬</span>
-      <p>不想自己打字？把上課內容（文字或講義照片）傳給 Claude，說「幫我記到讀書進度」，Claude 會整理好寫進網站。</p>
+      <p>不想自己打字？點上方「✨ Gemini 記進度」，上傳講義照片或貼上課筆記，Gemini 會自動整理好欄位讓你確認後儲存。</p>
     </div>
     ${overview}
     <div class="toolbar">${chips}</div>
@@ -1240,11 +1274,24 @@ function renderProgress() {
   `;
 }
 
-function openProgressDialog(id = "") {
+function openProgressDialog(id = "", { openAi = false } = {}) {
   const dlg = document.getElementById("progressDialog");
   const form = dlg.querySelector("form");
   form.reset();
   form.querySelector(".form-error").textContent = "";
+  const aiBox = dlg.querySelector("#geminiProgressBox");
+  if (aiBox) {
+    aiBox.open = !!openAi && !id;
+    aiBox.hidden = !!id;
+  }
+  const photoInput = dlg.querySelector("#ai-photos");
+  if (photoInput) photoInput.value = "";
+  const photoInfo = dlg.querySelector("#aiPhotoInfo");
+  if (photoInfo) photoInfo.textContent = "尚未選擇照片";
+  const aiNotes = dlg.querySelector("#ai-notes");
+  if (aiNotes) aiNotes.value = "";
+  const aiStatus = dlg.querySelector("#aiStatus");
+  if (aiStatus) { aiStatus.textContent = ""; aiStatus.classList.remove("error"); }
   const e = id ? allProgress().find(x => x.id === id) : null;
   const preset = ui.progressCourse !== "all" ? ui.progressCourse : "";
 
@@ -1292,7 +1339,10 @@ function upcomingExams() {
   const cool = coolEventItems()
     .filter(e => e.kind === "exam")
     .map(e => ({ id: e.id, title: e.title, courseName: e.courseName, date: e.date, start: e.start, url: e.url, source: "cool" }));
-  return [...mine, ...cool]
+  const gcal = gcalEventItems()
+    .filter(e => e.kind === "exam")
+    .map(e => ({ id: e.id, title: e.title, date: e.date, start: e.start, url: e.url, source: "gcal" }));
+  return [...mine, ...cool, ...gcal]
     .filter(e => e.date >= today)
     .sort((a, b) => `${a.date}${a.start || ""}`.localeCompare(`${b.date}${b.start || ""}`));
 }
@@ -1303,7 +1353,7 @@ function examCard(ex) {
   const urgent = d <= 7 ? "urgent" : "";
   return `
     <button class="exam-card ${urgent}" style="--c:${c ? c.color : "var(--wine)"}"
-      data-action="${ex.source === "cool" ? "open-cool-event" : "edit-event"}" data-id="${esc(ex.id)}" data-date="${ex.date}">
+      data-action="${ex.source === "cool" ? "open-cool-event" : ex.source === "gcal" ? "open-gcal-event" : "edit-event"}" data-id="${esc(ex.id)}" data-date="${ex.date}">
       <span class="exam-days">${d === 0 ? "<strong>今天</strong>" : `<strong>${d}</strong><small>天</small>`}</span>
       <span class="exam-info">
         <span class="exam-title">${esc(ex.title)}</span>
@@ -1541,6 +1591,166 @@ function saveHomework(form) {
   render();
 }
 
+/* ===================== Gemini AI 助手（僅存本機） ===================== */
+
+const GEMINI_CFG_KEY = "study-planner-gemini";
+
+function loadGeminiCfg() {
+  const cfg = loadJSON(GEMINI_CFG_KEY) || {};
+  return {
+    apiKey: String(cfg.apiKey || "").trim(),
+    model: cfg.model || "gemini-2.5-flash"
+  };
+}
+
+function renderGeminiSettings() {
+  const dlg = document.getElementById("settingsDialog");
+  if (!dlg) return;
+  const cfg = loadGeminiCfg();
+  const keyInput = dlg.querySelector("#s-gemini-key");
+  const modelSelect = dlg.querySelector("#s-gemini-model");
+  const statusEl = dlg.querySelector("#geminiKeyStatus");
+  const clearBtn = dlg.querySelector("#clearGeminiKeyBtn");
+  if (keyInput) keyInput.value = "";
+  if (modelSelect) modelSelect.value = cfg.model;
+  if (statusEl) {
+    statusEl.textContent = cfg.apiKey
+      ? `已設定 API Key（尾碼 …${cfg.apiKey.slice(-4)}），目前模型：${cfg.model}`
+      : "尚未設定 Gemini API Key。";
+  }
+  if (clearBtn) clearBtn.hidden = !cfg.apiKey;
+}
+
+function saveGeminiSettings(form) {
+  const cur = loadGeminiCfg();
+  const inputKey = form.geminiApiKey.value.trim();
+  const apiKey = inputKey || cur.apiKey;
+  const model = form.geminiModel.value || "gemini-2.5-flash";
+  if (!apiKey) { toast("請輸入 Gemini API Key"); return; }
+  localStorage.setItem(GEMINI_CFG_KEY, JSON.stringify({ apiKey, model }));
+  renderGeminiSettings();
+  toast("已儲存 Gemini 設定（只存在這台裝置）");
+}
+
+function clearGeminiSettings() {
+  localStorage.removeItem(GEMINI_CFG_KEY);
+  renderGeminiSettings();
+  toast("已清除本機 Gemini API Key");
+}
+
+function resizeImageToBase64(file, maxDim = 1600) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("讀取照片失敗"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("無法解析圖片格式"));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+        resolve({ mimeType: "image/jpeg", data: dataUrl.split(",")[1] });
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function parseProgressWithGemini(form) {
+  const statusEl = form.querySelector("#aiStatus");
+  const btn = form.querySelector("#aiParseBtn");
+  const setStatus = (msg, isErr = false) => {
+    if (!statusEl) return;
+    statusEl.textContent = msg;
+    statusEl.classList.toggle("error", isErr);
+  };
+
+  const cfg = loadGeminiCfg();
+  if (!cfg.apiKey) {
+    setStatus("請先點右方「設定 API Key」填入你的 Gemini API Key。", true);
+    return;
+  }
+
+  const files = [...(form.querySelector("#ai-photos")?.files || [])].slice(0, 4);
+  const notes = (form.querySelector("#ai-notes")?.value || "").trim();
+  if (!files.length && !notes) {
+    setStatus("請先選擇講義照片，或輸入一些上課筆記文字。", true);
+    return;
+  }
+
+  btn.disabled = true;
+  setStatus(files.length ? `正在處理 ${files.length} 張照片並請 Gemini 整理…` : "正在請 Gemini 整理上課紀錄…");
+
+  try {
+    const courses = activeCourses().map(c => ({ id: c.id, name: c.name, aliases: c.aliases || [] }));
+    const prompt = [
+      "你是讀書手帳的助理。請根據使用者提供的講義照片與文字筆記，整理出一筆「上課進度紀錄」JSON。",
+      `今天日期：${todayStr()}`,
+      `目前可選的科目清單：${JSON.stringify(courses)}`,
+      "嚴格規則：",
+      "1. 只整理使用者提供的照片或文字中確實出現的內容，絕對不要自行腦補沒上過的範圍。",
+      '2. course 必須填寫上方科目清單中最符合的 id（若完全無法判斷，填空字串 ""）。',
+      '3. date 格式為 YYYY-MM-DD（若內容未提到日期，使用今天日期）。',
+      '4. title 為簡潔的主題或章節（例如「Ch.6 熵」）。',
+      '5. content 以條列或簡潔繁體中文整理重點，多行請用 \\n 換行。',
+      '6. next 為下次要接續或待釐清的地方（若未提及則填空字串 ""）。',
+      '請只回傳 JSON 物件，欄位為：{"course":"...","date":"YYYY-MM-DD","title":"...","content":"...","next":"..."}'
+    ].join("\n");
+
+    const parts = [{ text: prompt }];
+    if (notes) parts.push({ text: `使用者筆記：\n${notes}` });
+    for (const f of files) {
+      const img = await resizeImageToBase64(f);
+      parts.push({ inline_data: { mime_type: img.mimeType, data: img.data } });
+    }
+
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.2 }
+      })
+    });
+
+    if (!res.ok) {
+      let detail = "";
+      try { detail = (await res.json()).error?.message || ""; } catch { /* ignore */ }
+      throw new Error(res.status === 400 || res.status === 403 ? `API Key 無效或無權限${detail ? `（${detail}）` : ""}` : `Gemini API 回應 ${res.status}${detail ? `（${detail}）` : ""}`);
+    }
+
+    const json = await res.json();
+    const rawText = json.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
+    const cleaned = rawText.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    const parsed = JSON.parse(cleaned);
+
+    if (parsed.course && [...form.course.options].some(o => o.value === parsed.course)) {
+      form.course.value = parsed.course;
+    }
+    if (parsed.date && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date)) {
+      form.date.value = parsed.date;
+    }
+    if (typeof parsed.title === "string") form.title.value = parsed.title.trim();
+    if (typeof parsed.content === "string") form.content.value = parsed.content.trim();
+    if (typeof parsed.next === "string") form.next.value = parsed.next.trim();
+
+    setStatus("整理完成！請檢查下方欄位，確認無誤後按「儲存」。");
+    toast("Gemini 已填入表單");
+    form.content.focus();
+  } catch (err) {
+    setStatus(`整理失敗：${err.message}`, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 /* ===================== Settings ===================== */
 
 function localCounts() {
@@ -1690,6 +1900,7 @@ function openSettings() {
   const form = dlg.querySelector("form");
   fillSemesterSettings(form);
   renderSyncSettings();
+  renderGeminiSettings();
   const [ev, pr, hw] = localCounts();
   dlg.querySelector("#localSummary").textContent =
     ev + pr + hw ? `目前在網頁上做過的變更：行程 ${ev} 項、上課紀錄 ${pr} 項、作業 ${hw} 項。` : "目前沒有在網頁上做過變更。";
@@ -1782,6 +1993,13 @@ document.addEventListener("click", e => {
       else if (ev) toast(`${ev.title}${ev.courseName ? `（${ev.courseName}）` : ""}・來自 NTU COOL`);
       break;
     }
+    case "open-gcal-event": {
+      const ev = gcalEventItems().find(x => x.id === id);
+      const url = ev && safeUrl(ev.url);
+      if (url) window.open(url, "_blank", "noopener");
+      else if (ev) toast(`${ev.title}${ev.location ? `（${ev.location}）` : ""}・來自 Google 日曆`);
+      break;
+    }
 
     case "connect-sync": connectSync(t.closest("form")); break;
     case "disconnect-sync":
@@ -1833,6 +2051,13 @@ document.addEventListener("click", e => {
       if (confirm("確定刪除這筆讀書時間嗎？")) { removeItem("sessions", id); toast("已刪除"); render(); }
       break;
     case "new-progress": openProgressDialog(); break;
+    case "new-progress-ai": openProgressDialog("", { openAi: true }); break;
+    case "gemini-parse-progress": parseProgressWithGemini(t.closest("form")); break;
+    case "open-settings-from-ai": t.closest("dialog")?.close(); openSettings(); break;
+    case "save-gemini-key": saveGeminiSettings(t.closest("form")); break;
+    case "clear-gemini-key":
+      if (confirm("確定清除這台裝置上的 Gemini API Key 嗎？")) clearGeminiSettings();
+      break;
     case "edit-progress": openProgressDialog(id); break;
     case "delete-progress": {
       const form = t.closest("form");
@@ -1959,6 +2184,15 @@ document.addEventListener("change", e => {
   }
   if (e.target.dataset.change === "settings-sem") fillSemesterSettings(e.target.form, e.target.value);
   if (e.target.dataset.change === "course-sem") { courseDraft.sem = e.target.value; renderCourseRows(); }
+  if (e.target.id === "ai-photos") {
+    const files = [...(e.target.files || [])];
+    const info = document.getElementById("aiPhotoInfo");
+    if (info) {
+      info.textContent = files.length
+        ? `已選 ${Math.min(files.length, 4)} 張照片${files.length > 4 ? "（最多取前 4 張）" : ""}`
+        : "尚未選擇照片";
+    }
+  }
   if (e.target.id === "importFile") {
     const file = e.target.files[0];
     if (!file) return;

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261208a" />
+  <link rel="stylesheet" href="styles.css?v=20261208b" />
   <script>
     // 在畫面出現前套用上次的側邊欄狀態，避免閃一下
     try { if (localStorage.getItem("sidebar-collapsed") === "1") document.documentElement.classList.add("sidebar-collapsed"); } catch {}
@@ -149,6 +149,28 @@
         <button class="icon-btn" type="button" data-action="close-dialog" aria-label="關閉">✕</button>
       </div>
       <input type="hidden" name="id" />
+      <details class="ai-box" id="geminiProgressBox">
+        <summary>✨ 用 Gemini 從照片或筆記自動填寫</summary>
+        <div class="ai-box-body">
+          <div class="field">
+            <label for="ai-photos">講義／板書照片（可多選，最多 4 張）</label>
+            <div class="ai-file-row">
+              <label class="btn btn-sm" for="ai-photos">📷 選擇或拍攝照片</label>
+              <input id="ai-photos" type="file" accept="image/*" multiple hidden />
+              <span class="hint ai-file-info" id="aiPhotoInfo">尚未選擇照片</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="ai-notes">文字筆記或補充說明（可省略）</label>
+            <textarea id="ai-notes" class="input" rows="3" placeholder="例如：今天熱力學講到 Ch.6 熵的定義與 Clausius 不等式，下次要講熱機效率…"></textarea>
+          </div>
+          <div class="ai-actions">
+            <button class="btn btn-primary btn-sm" type="button" id="aiParseBtn" data-action="gemini-parse-progress">✨ 讓 Gemini 整理並填入</button>
+            <button class="text-link link-btn" type="button" data-action="open-settings-from-ai">設定 API Key</button>
+          </div>
+          <p class="hint ai-status" id="aiStatus"></p>
+        </div>
+      </details>
       <div class="field-row">
         <div class="field">
           <label for="p-course">科目 <span class="req">*</span></label>
@@ -367,6 +389,35 @@
       </div>
 
       <hr class="divider" />
+      <h3 class="subhead">Gemini AI 助手（拍照／筆記記進度）</h3>
+      <p class="hint">設定後可在「讀書進度」上傳講義照片或貼上筆記，由 Gemini 自動整理並填入表單。API Key 只存在這台裝置的瀏覽器裡，不會同步到 GitHub。</p>
+      <div class="field">
+        <label for="s-gemini-key">Gemini API Key</label>
+        <input id="s-gemini-key" class="input" name="geminiApiKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…" />
+      </div>
+      <div class="field">
+        <label for="s-gemini-model">模型</label>
+        <select id="s-gemini-model" class="input" name="geminiModel">
+          <option value="gemini-2.5-flash">gemini-2.5-flash（推薦，速度快）</option>
+          <option value="gemini-2.5-pro">gemini-2.5-pro（深度理解）</option>
+        </select>
+      </div>
+      <details class="howto">
+        <summary>怎麼取得免費的 Gemini API Key？</summary>
+        <ol>
+          <li>打開 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> 並登入 Google 帳號</li>
+          <li>點 <b>Create API key</b> 建立一組金鑰</li>
+          <li>複製 <code>AIza</code> 開頭的金鑰貼到上方並按儲存</li>
+        </ol>
+        <p>金鑰只保存在這台裝置的 <code>localStorage</code>，不會寫入任何 GitHub 檔案。</p>
+      </details>
+      <p class="hint" id="geminiKeyStatus"></p>
+      <div class="btn-row">
+        <button class="btn btn-primary" type="button" data-action="save-gemini-key">儲存 Gemini 設定</button>
+        <button class="btn btn-danger" type="button" id="clearGeminiKeyBtn" data-action="clear-gemini-key" hidden>清除金鑰</button>
+      </div>
+
+      <hr class="divider" />
       <h3 class="subhead">備份</h3>
       <p class="hint" id="localSummary"></p>
       <div class="btn-row">
@@ -380,6 +431,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" popover="manual"></div>
 
-  <script src="app.js?v=20261208a"></script>
+  <script src="app.js?v=20261208b"></script>
 </body>
 </html>
