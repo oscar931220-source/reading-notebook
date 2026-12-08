@@ -1,4 +1,4 @@
-name: 同步 NTU COOL 作業
+name: 同步 NTU COOL 與 Google 日曆
 
 on:
   schedule:
@@ -30,16 +30,21 @@ jobs:
           COOL_TOKEN: ${{ secrets.COOL_TOKEN }}
         run: node scripts/sync-cool.mjs
 
+      - name: 抓取 Google 日曆行程
+        env:
+          GCAL_ICS_URL: ${{ secrets.GCAL_ICS_URL }}
+        run: node scripts/sync-gcal.mjs
+
       - name: 有變更就提交
         run: |
-          if git diff --quiet -- data/cool.json; then
+          if git diff --quiet -- data/cool.json data/gcal.json; then
             echo "沒有變更"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/cool.json
-          git commit -m "同步 NTU COOL 作業"
+          git add data/cool.json data/gcal.json
+          git commit -m "同步 NTU COOL 與 Google 日曆"
           # 網頁同步可能剛寫過 data/overlay.json，先接上最新版再推
           git pull --rebase origin main
           git push
