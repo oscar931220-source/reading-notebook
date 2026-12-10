@@ -124,6 +124,13 @@
         "date": "2026-12-08",
         "start": "22:08",
         "minutes": 68
+      },
+      {
+        "id": "s-mxhjpnbl2ynp",
+        "course": "fluid",
+        "date": "2026-12-10",
+        "start": "19:18",
+        "minutes": 83
       }
     ],
     "patch": {},
