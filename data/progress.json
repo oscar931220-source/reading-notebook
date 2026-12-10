@@ -1,1 +1,93 @@
-[]
+[
+  {
+    "id": "p-20261125-fluid",
+    "course": "fluid",
+    "date": "2026-11-25",
+    "title": "",
+    "content": "（原頁面標題為 20251125）\n- 20261125_handout.pdf\n- 20261125_handout_solutions.pdf\n- Homework 10（截止：12月3日，1.75 分）\n- homework9_solutions.pdf\n- 影片：管流從層流轉變至紊流的示範影片\n- 影片：以水龍頭水流說明層流與紊流的影片\n- 20261118_midterm2_solutions.pdf\n- 20261125_midterm2_distribution.png"
+  },
+  {
+    "id": "p-20261202-fluid",
+    "course": "fluid",
+    "date": "2026-12-02",
+    "title": "",
+    "content": "- 20261202_handout.pdf\n- 20261202_handout_solutions.pdf\n- 模擬考5（日期：12月2日，1 分）\n- 20261202_模擬考5_題目.pdf\n- 20261202_模擬考5_解答.pdf\n- 20261202_MoodyChart.pdf\n- 20261202_LossCoefficientTable.pdf\n- homework10_solutions.pdf\n- Homework 11（截止：12月10日，1.75 分）"
+  },
+  {
+    "id": "p-20261209-fluid",
+    "course": "fluid",
+    "date": "2026-12-09",
+    "title": "",
+    "content": "- 20261209_handout.pdf\n- 20261209_handout_solutions.pdf\n- 20261209_slides_pipes.pdf\n- homework11_solutions.pdf\n- Homework 12（截止：12月17日，1.75 分）\n- 補充：千禧年大獎難題\n- 補充：ChatGPT對於AI協助解千禧年數學難題的說明\n- 補充：關於AI協助解Navier-Stokes方程的Nature新聞"
+  },
+  {
+    "id": "p-20261118-math3",
+    "course": "math3",
+    "date": "2026-11-18",
+    "title": "Week 10：最小方差、正交分解",
+    "content": "上課日期：11/12、11/18\n進度：LAA Ch3.3-3.4 (pp 180-181, 185-188, 195-204)\n- EMIII_HW9.pdf\n- EMIII_HW9 sol.pdf"
+  },
+  {
+    "id": "p-20261125-math3",
+    "course": "math3",
+    "date": "2026-11-25",
+    "title": "Week 11：Hilbert space、特徵值問題",
+    "content": "上課日期：11/19、11/25\n進度：LAA Ch3.4, 5.1 (pp 204-207, 260-267)\n- [推薦觀看] 微分方程和矩陣的關係\n- EMIII HW10.pdf\n- EMIII HW10 sol.pdf"
+  },
+  {
+    "id": "p-20261202-math3",
+    "course": "math3",
+    "date": "2026-12-02",
+    "title": "Week 12：對角化、差分/微分方程",
+    "content": "上課日期：11/26、12/2\n進度：LAA Ch5.2-5.4 (pp 273-302)\n- Laplace2D.py (steady 2D heat equation)\n- EMIII_HW11.pdf\n- EMIII_HW11_sol.pdf"
+  },
+  {
+    "id": "p-20261209-math3",
+    "course": "math3",
+    "date": "2026-12-09",
+    "title": "Week 13：複數矩陣、相似變換",
+    "content": "上課日期：12/3、12/9\n進度：LAA Ch5.5, 5.6 (pp 312-329)\n- EMIII HW12.pdf\n- EMIII HW12 sol .pdf"
+  },
+  {
+    "id": "p-20261111-numerical",
+    "course": "numerical",
+    "date": "2026-11-11",
+    "title": "Week 10：使用 Fourier Transform 進行週期性函數數值微分",
+    "content": "主題：使用 Fourier Transform 進行週期性函數數值微分\n（日期依學期週次推算）"
+  },
+  {
+    "id": "p-20261118-numerical",
+    "course": "numerical",
+    "date": "2026-11-18",
+    "title": "Week 11：兩函數乘積的 Fourier Transform - Aliasing error",
+    "content": "主題：兩函數乘積的 Fourier Transform - Aliasing error\n（日期依學期週次推算）"
+  },
+  {
+    "id": "p-20261125-numerical",
+    "course": "numerical",
+    "date": "2026-11-25",
+    "title": "Week 12：Discrete Chebyshev Transform",
+    "content": "主題：Discrete Chebyshev Transform\n（日期依學期週次推算）"
+  },
+  {
+    "id": "p-20261202-numerical",
+    "course": "numerical",
+    "date": "2026-12-02",
+    "title": "Week 13：使用 Chebyshev Transform 進行非週期性函數數值微分",
+    "content": "主題：使用 Chebyshev Transform 進行非週期性函數數值微分\n（日期依學期週次推算）"
+  },
+  {
+    "id": "p-20261209-numerical",
+    "course": "numerical",
+    "date": "2026-12-09",
+    "title": "Week 14：求解常微分方程式 Ordinary Differential Equations",
+    "content": "主題：求解常微分方程式 Ordinary Differential Equations\n附件：chapter4.pdf\n（日期依學期週次推算）"
+  },
+  {
+    "id": "p-20261216-numerical",
+    "course": "numerical",
+    "date": "2026-12-16",
+    "title": "Week 15：數值方法求解之穩定性 Numerical Stability 與精確性 Accuracy",
+    "content": "主題：數值方法求解之穩定性 Numerical Stability 與精確性 Accuracy\n（日期依學期週次推算）"
+  }
+]
