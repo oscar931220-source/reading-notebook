@@ -35,6 +35,7 @@ const ui = {
   weekStart: mondayOf(new Date()),
   progressCourse: "all",
   progressSemester: null,
+  progressRead: "all", // all | todo | done：依「讀完了沒」篩選
   hwSelected: null, // 批次選取模式時是 Set
   timerWeek: mondayOf(new Date()),
   hwFilter: "todo",
@@ -1186,9 +1187,21 @@ function renderProgress() {
     <div class="chips sem-chips" role="group" aria-label="學期">
       ${semList.map(x => `<button class="chip" data-action="progress-semester" data-sem="${esc(x.id)}" aria-pressed="${x.id === sem}">${esc(x.id)}${x.id === currentSemesterId() ? "（本學期）" : ""}</button>`).join("")}
     </div>` : "";
-  const shown = filter === "all" ? entries : entries.filter(e => resolveCourse(e)?.id === filter);
+  const byCourse = filter === "all" ? entries : entries.filter(e => resolveCourse(e)?.id === filter);
+  const shown = ui.progressRead === "todo" ? byCourse.filter(e => !e.reviewed)
+    : ui.progressRead === "done" ? byCourse.filter(e => e.reviewed)
+    : byCourse;
 
   const countFor = id => entries.filter(e => resolveCourse(e)?.id === id).length;
+  const readFor = id => entries.filter(e => resolveCourse(e)?.id === id && e.reviewed).length;
+  const readChip = (key, label, n) =>
+    `<button class="chip" data-action="progress-read" data-read="${key}" aria-pressed="${ui.progressRead === key}">${label} <span class="count">${n}</span></button>`;
+  const readChips = `
+    <div class="chips" role="group" aria-label="依讀完了沒篩選">
+      ${readChip("all", "全部", byCourse.length)}
+      ${readChip("todo", "還沒讀完", byCourse.filter(e => !e.reviewed).length)}
+      ${readChip("done", "已讀完", byCourse.filter(e => e.reviewed).length)}
+    </div>`;
   const chips = `
     <div class="chips" role="group" aria-label="篩選科目">
       <button class="chip" data-action="progress-filter" data-course="all" aria-pressed="${filter === "all"}">全部 <span class="count">${entries.length}</span></button>
@@ -1206,7 +1219,8 @@ function renderProgress() {
           <button class="course-card" style="--c:${c.color}" data-action="progress-filter" data-course="${esc(c.id)}">
             <h3>${esc(c.name)}</h3>
             <span class="latest">${latest ? esc(latest.title || latest.content.split("\n")[0]) : "還沒有紀錄"}</span>
-            <span class="meta">${latest ? `最近：${mdDow(latest.date)} · 共 ${countFor(c.id)} 筆` : "—"}</span>
+            <span class="meta">${latest ? `最近：${mdDow(latest.date)} · 已讀完 ${readFor(c.id)} / ${countFor(c.id)}` : "—"}</span>
+            ${latest ? `<span class="read-meter" aria-hidden="true"><span style="width:${(readFor(c.id) / countFor(c.id)) * 100}%"></span></span>` : ""}
           </button>`;
       }).join("")}
     </div>` : "";
@@ -1220,22 +1234,32 @@ function renderProgress() {
     g.items.push(e);
   }
 
+  const emptyText = ui.progressRead === "todo" ? "全部都讀完了 🎉" : ui.progressRead === "done" ? "還沒有標記讀完的紀錄。" : null;
   const list = groups.length ? groups.map(g => {
     const ws = parseDate(g.ws);
     const wn = weekNo(ws);
+    const readN = g.items.filter(e => e.reviewed).length;
+    const allRead = readN === g.items.length;
     return `
       <section class="week-group">
-        <h2>${wn ? `第 ${wn} 週` : `${md(ws)} 那週`}<small>${md(ws)} – ${md(addDays(ws, 6))}</small></h2>
+        <h2>${wn ? `第 ${wn} 週` : `${md(ws)} 那週`}<small>${md(ws)} – ${md(addDays(ws, 6))}</small>
+          <span class="week-read ${allRead ? "all" : ""}">${allRead ? "✓ 這週都讀完了" : `已讀完 ${readN} / ${g.items.length}`}</span>
+          <button class="btn btn-sm" data-action="week-reviewed" data-ws="${g.ws}" data-ids="${esc(g.items.map(e => e.id).join(","))}">${allRead ? "整週改回未讀" : "整週標記讀完"}</button>
+        </h2>
         <div class="entry-list">
           ${g.items.map(e => {
             const c = resolveCourse(e);
             return `
-              <article class="entry" style="--c:${c ? c.color : "var(--muted)"}">
+              <article class="entry ${e.reviewed ? "reviewed" : ""}" style="--c:${c ? c.color : "var(--muted)"}">
                 <div class="entry-head">
                   ${courseTag(e)}
                   ${e.title ? `<h3>${esc(e.title)}</h3>` : ""}
                   <span class="entry-date">${mdDow(e.date)}</span>
                   <span class="spacer"></span>
+                  <button class="btn btn-sm read-toggle" data-action="toggle-reviewed" data-id="${esc(e.id)}" aria-pressed="${!!e.reviewed}"
+                    title="${e.reviewed ? `${e.reviewedAt ? `${mdDow(e.reviewedAt)} ` : ""}標記讀完；再按一次改回未讀` : "這週的內容讀完了就按這裡"}">
+                    ${e.reviewed ? "✓ 已讀完" : "○ 還沒讀完"}
+                  </button>
                   <button class="btn btn-sm" data-action="edit-progress" data-id="${esc(e.id)}">編輯</button>
                 </div>
                 <p class="entry-content">${esc(e.content)}</p>
@@ -1246,7 +1270,7 @@ function renderProgress() {
       </section>`;
   }).join("") : `
     <div class="empty">
-      <p>${filter === "all" ? "還沒有上課紀錄。" : "這科還沒有上課紀錄。"}</p>
+      <p>${emptyText || (filter === "all" ? "還沒有上課紀錄。" : "這科還沒有上課紀錄。")}</p>
       <button class="btn btn-primary" data-action="new-progress">＋ 新增第一筆</button>
     </div>`;
 
@@ -1270,6 +1294,7 @@ function renderProgress() {
     </div>
     ${overview}
     <div class="toolbar">${chips}</div>
+    <div class="toolbar">${readChips}</div>
     ${list}
   `;
 }
@@ -2030,6 +2055,25 @@ document.addEventListener("click", e => {
       courseDraft.rows = courseDraft.rows.filter(x => x.id !== id);
       courseDraft.deleted.add(id);
       renderCourseRows();
+      break;
+    }
+    case "progress-read": ui.progressRead = t.dataset.read; render(); break;
+    case "toggle-reviewed": {
+      const e = allProgress().find(x => x.id === id);
+      if (e) {
+        upsertItem("progress", data.progress, { id, reviewed: !e.reviewed, reviewedAt: e.reviewed ? null : todayStr() });
+        toast(e.reviewed ? "已改回未讀" : "讀完了！");
+        render();
+      }
+      break;
+    }
+    case "week-reviewed": {
+      const ids = (t.dataset.ids || "").split(",").filter(Boolean);
+      const list = allProgress().filter(x => ids.includes(x.id));
+      const target = !list.every(x => x.reviewed);
+      withBatch(() => list.forEach(x => upsertItem("progress", data.progress, { id: x.id, reviewed: target, reviewedAt: target ? (x.reviewedAt || todayStr()) : null })));
+      toast(target ? `這週 ${list.length} 筆都標記讀完` : "這週改回未讀");
+      render();
       break;
     }
     case "progress-semester": ui.progressSemester = t.dataset.sem; ui.progressCourse = "all"; render(); break;

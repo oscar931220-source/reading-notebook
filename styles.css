@@ -1102,6 +1102,19 @@ html.sidebar-collapsed .sync-dot { position: absolute; top: 9px; right: 14px; }
   .course-row .icon-btn { justify-self: start; }
 }
 
+
+/* ---------- 讀書進度：讀完了沒 ---------- */
+.read-toggle { color: var(--muted); }
+.read-toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.entry.reviewed { background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface)); }
+.entry.reviewed .entry-content { color: var(--ink-2); }
+.week-group h2 { flex-wrap: wrap; }
+.week-read { font-family: var(--sans); font-size: 13px; font-weight: 500; color: var(--muted); margin-left: auto; }
+.week-read.all { color: var(--accent); font-weight: 700; }
+.week-group h2 .btn-sm { font-family: var(--sans); letter-spacing: 0; }
+.read-meter { display: block; height: 4px; margin-top: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.read-meter > span { display: block; height: 100%; background: var(--c); border-radius: inherit; }
+
 /* ---------- Responsive ---------- */
 @media (max-width: 720px) {
   /* 手機：側邊欄變成從左邊滑出的抽屜 */
