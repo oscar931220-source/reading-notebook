@@ -1,22 +1,6 @@
 {
-  "syncedAt": "2026-12-10T00:54:13.176Z",
+  "syncedAt": "2026-12-11T03:24:25.848Z",
   "assignments": [
-    {
-      "id": "cool-413689",
-      "title": "HW6",
-      "courseName": "工程數學一 (ESOE2021)",
-      "courseId": 66714,
-      "due": "2026-11-10",
-      "url": "https://cool.ntu.edu.tw/courses/66714/assignments/413689"
-    },
-    {
-      "id": "cool-420020",
-      "title": "模擬考4",
-      "courseName": "流體力學 (ESOE2006)",
-      "courseId": 65286,
-      "due": "2026-11-11T09:10",
-      "url": "https://cool.ntu.edu.tw/courses/65286/assignments/420020"
-    },
     {
       "id": "cool-428099",
       "title": "Homework 8",
@@ -176,6 +160,14 @@
       "courseId": 65286,
       "due": "2026-12-10",
       "url": "https://cool.ntu.edu.tw/courses/65286/assignments/434471"
+    },
+    {
+      "id": "cool-436637",
+      "title": "課堂學習單4",
+      "courseName": "可靠度工程 (ESOE5158)",
+      "courseId": 65207,
+      "due": "2026-12-11T12:30",
+      "url": "https://cool.ntu.edu.tw/courses/65207/assignments/436637"
     },
     {
       "id": "cool-405638",
