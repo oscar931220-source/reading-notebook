@@ -161,6 +161,13 @@
         "date": "2026-12-10",
         "start": "19:18",
         "minutes": 83
+      },
+      {
+        "id": "s-mxkhz2igtuqg",
+        "course": "thermo",
+        "date": "2026-12-12",
+        "start": "21:06",
+        "minutes": 69
       }
     ],
     "patch": {},
