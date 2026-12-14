@@ -1,5 +1,5 @@
 {
-  "syncedAt": "2026-12-13T09:42:14.204Z",
+  "syncedAt": "2026-12-14T10:01:59.170Z",
   "assignments": [
     {
       "id": "cool-405634",
@@ -200,6 +200,14 @@
       "courseId": 64033,
       "due": "2026-12-18T14:20",
       "url": "https://cool.ntu.edu.tw/courses/64033/assignments/433752"
+    },
+    {
+      "id": "cool-437071",
+      "title": "HW5",
+      "courseName": "邏輯電路 (ESOE2004)",
+      "courseId": 66269,
+      "due": "2026-12-24T17:00",
+      "url": "https://cool.ntu.edu.tw/courses/66269/assignments/437071"
     }
   ],
   "events": []
