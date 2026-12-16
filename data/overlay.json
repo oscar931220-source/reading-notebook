@@ -140,6 +140,16 @@
         "id": "cool-405638",
         "done": true,
         "ignored": false
+      },
+      "cool-420022": {
+        "id": "cool-420022",
+        "ignored": true,
+        "done": false
+      },
+      "cool-414769": {
+        "id": "cool-414769",
+        "ignored": true,
+        "done": false
       }
     },
     "removed": []
