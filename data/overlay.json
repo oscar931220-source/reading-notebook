@@ -212,6 +212,13 @@
         "date": "2026-12-18",
         "start": "19:14",
         "minutes": 95
+      },
+      {
+        "id": "s-mxu6ohdmyv5v",
+        "course": "math1",
+        "date": "2026-12-19",
+        "start": "15:44",
+        "minutes": 73
       }
     ],
     "patch": {},
