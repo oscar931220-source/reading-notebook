@@ -1,22 +1,6 @@
 {
-  "syncedAt": "2026-12-18T16:14:11.878Z",
+  "syncedAt": "2026-12-20T01:04:54.645Z",
   "assignments": [
-    {
-      "id": "cool-429566",
-      "title": "HW3",
-      "courseName": "邏輯電路 (ESOE2004)",
-      "courseId": 66269,
-      "due": "2026-11-20T05:00",
-      "url": "https://cool.ntu.edu.tw/courses/66269/assignments/429566"
-    },
-    {
-      "id": "cool-429025",
-      "title": "HW2",
-      "courseName": "可靠度工程 (ESOE5158)",
-      "courseId": 65207,
-      "due": "2026-11-20T09:00",
-      "url": "https://cool.ntu.edu.tw/courses/65207/assignments/429025"
-    },
     {
       "id": "cool-413690",
       "title": "HW7",
