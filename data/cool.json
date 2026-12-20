@@ -1,5 +1,5 @@
 {
-  "syncedAt": "2026-12-20T01:04:54.645Z",
+  "syncedAt": "2026-12-20T15:41:29.904Z",
   "assignments": [
     {
       "id": "cool-413690",
@@ -162,6 +162,14 @@
       "url": "https://cool.ntu.edu.tw/courses/65286/assignments/436010"
     },
     {
+      "id": "cool-438718",
+      "title": "期末專題口頭報告",
+      "courseName": "可靠度工程 (ESOE5158)",
+      "courseId": 65207,
+      "due": "2026-12-18",
+      "url": "https://cool.ntu.edu.tw/courses/65207/assignments/438718"
+    },
+    {
       "id": "cool-433752",
       "title": "HW5",
       "courseName": "數值方法 (ESOE2024)",
@@ -192,6 +200,14 @@
       "courseId": 66269,
       "due": "2026-12-24T17:00",
       "url": "https://cool.ntu.edu.tw/courses/66269/assignments/437071"
+    },
+    {
+      "id": "cool-438720",
+      "title": "期末專題書面報告及回饋表單填寫",
+      "courseName": "可靠度工程 (ESOE5158)",
+      "courseId": 65207,
+      "due": "2026-12-28T09:00",
+      "url": "https://cool.ntu.edu.tw/courses/65207/assignments/438720"
     }
   ],
   "events": []
